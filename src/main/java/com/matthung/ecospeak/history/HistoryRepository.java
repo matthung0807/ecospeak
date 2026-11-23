@@ -37,6 +37,14 @@ public class HistoryRepository {
         return removed.stream().map(row -> UUID.fromString(row.getId())).toList();
     }
 
+    public List<UUID> deleteExpired(Instant cutoff) {
+        var removed = repository.findAllByOrderByCreatedTimeDescIdDesc().stream()
+                .filter(row -> !row.getCreatedTime().toInstant().isAfter(cutoff))
+                .toList();
+        repository.deleteAll(removed);
+        return removed.stream().map(row -> UUID.fromString(row.getId())).toList();
+    }
+
     public List<HistorySummary> list() {
         return repository.findAllByOrderByCreatedTimeDescIdDesc().stream()
                 .map(row -> new HistorySummary(

@@ -11,7 +11,16 @@ const status = ref(page === 'history' ? 'Loading history...' : 'Loading dialogue
 const pendingKey = 'ecospeak.pendingGeneration';
 function readPending() { try { return JSON.parse(sessionStorage.getItem(pendingKey)); } catch { return null; } }
 const pending = ref(readPending());
-let resetTimer, stopped = false;
+let resetTimer, historyTimer, stopped = false;
+const historyNow = ref(Date.now());
+const dayMs = 24 * 60 * 60 * 1000;
+function remainingTime(createdTime) {
+  const remaining = Date.parse(createdTime) + 7 * dayMs - historyNow.value;
+  if (remaining <= 0) return 'Due for deletion';
+  if (remaining < dayMs) return 'Less than 1 day remaining';
+  const days = Math.ceil(remaining / dayMs);
+  return `${days} ${days === 1 ? 'day' : 'days'} remaining`;
+}
 const canGenerate = computed(() => !busy.value && quota.value?.daily?.remaining > 0 && quota.value?.weekly?.remaining > 0);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const nonblank = value => typeof value === 'string' && value.trim().length > 0;
@@ -74,7 +83,7 @@ async function generate(recovery = null) {
   }
 }
 async function loadHistory() {
-  try { const response = await fetch('/api/dialogs/history', { cache: 'no-store' }); if (!response.ok) throw new Error(); const data = await response.json(); if (!Array.isArray(data) || data.length > 10 || !data.every(item => item && uuid(item.id) && nonblank(item.topic))) throw new Error(); items.value = data; status.value = data.length ? '' : 'No dialogue history yet. Generate a dialogue to get started.'; }
+  try { const response = await fetch('/api/dialogs/history', { cache: 'no-store' }); if (!response.ok) throw new Error(); const data = await response.json(); if (!Array.isArray(data) || data.length > 10 || !data.every(item => item && uuid(item.id) && nonblank(item.topic) && nonblank(item.createdTime) && Number.isFinite(Date.parse(item.createdTime)))) throw new Error(); items.value = data; status.value = data.length ? '' : 'No dialogue history yet. Generate a dialogue to get started.'; }
   catch { status.value = ''; error.value = 'Could not load history. Please try again.'; }
 }
 async function loadDialogue() {
@@ -87,11 +96,15 @@ onMounted(() => {
   if (page === 'practice') {
     refreshQuota();
     document.addEventListener('visibilitychange', visible);
-  } else if (page === 'history') loadHistory(); else loadDialogue();
+  } else if (page === 'history') {
+    loadHistory();
+    historyTimer = setInterval(() => { historyNow.value = Date.now(); }, 60000);
+  } else loadDialogue();
 });
 onBeforeUnmount(() => {
   stopped = true;
   clearTimeout(resetTimer);
+  clearInterval(historyTimer);
   document.removeEventListener('visibilitychange', visible);
 });
 </script>
@@ -107,7 +120,7 @@ onBeforeUnmount(() => {
       <p v-if="loading" role="status">{{ loading }}</p><p id="error" class="error" role="alert">{{ error }}</p>
     </section>
     <section v-else-if="page === 'history'" class="card">
-      <nav><a class="button" href="index.html">Go back</a></nav><h1>History</h1><p class="subtitle">Your 10 newest dialogues. History is cleared when the application shuts down.</p><p role="status">{{ status }}</p><p class="error" role="alert">{{ error }}</p><ol class="history"><li v-for="item in items" :key="item.id"><a :href="'dialogue.html?id=' + encodeURIComponent(item.id)">{{ item.topic }}</a></li></ol>
+      <nav><a class="button" href="index.html">Go back</a></nav><h1>History</h1><p class="subtitle">Dialogues are due for deletion after 7 days. Only the 10 newest dialogues are kept.</p><p role="status">{{ status }}</p><p class="error" role="alert">{{ error }}</p><ol class="history"><li v-for="item in items" :key="item.id"><a :href="'dialogue.html?id=' + encodeURIComponent(item.id)">{{ item.topic }}</a> <span>— {{ remainingTime(item.createdTime) }}</span></li></ol>
     </section>
     <section v-else class="card"><nav class="actions"><a class="button" href="history.html">Go back</a><a class="button" href="index.html">Home</a></nav><h1>Saved dialogue</h1><p role="status">{{ status }}</p><p class="error" role="alert">{{ error }}</p></section>
     <section v-show="result" class="card result"><h2>{{ result?.topic }}</h2><div class="phrase"><strong>Target Phrase</strong><p>{{ result?.targetPhrase }}</p></div><AudioPlayer ref="player" /><div v-for="(line, index) in result?.dialogue" :key="index" class="dialogue-line"><strong>{{ line.speaker }}:</strong> {{ line.text }}</div></section>

@@ -46,20 +46,29 @@ public class HistoryService {
                     transaction.save(id, time, scenario, response, json, beforeCommit);
             // Commit has succeeded. Cache cleanup must never change the outcome of a text
             // save.
-            if (evicted != null && !evicted.isEmpty()) {
-                for (var listener : evictionListeners) {
-                    try {
-                        listener.accept(evicted);
-                    } catch (RuntimeException failure) {
-                        org.slf4j.LoggerFactory.getLogger(HistoryService.class)
-                                .warn(
-                                        "Audio eviction cleanup deferred ({})",
-                                        failure.getClass().getSimpleName());
-                    }
-                }
-            }
+            notifyEvictions(evicted);
         }
         return id;
+    }
+
+    public void deleteExpired(Instant cutoff) {
+        synchronized (writerLock) {
+            notifyEvictions(transaction.deleteExpired(cutoff));
+        }
+    }
+
+    private void notifyEvictions(List<UUID> evicted) {
+        if (evicted == null || evicted.isEmpty()) {
+            return;
+        }
+        for (var listener : evictionListeners) {
+            try {
+                listener.accept(evicted);
+            } catch (RuntimeException failure) {
+                org.slf4j.LoggerFactory.getLogger(HistoryService.class)
+                        .warn("Audio eviction cleanup deferred ({})", failure.getClass().getSimpleName());
+            }
+        }
     }
 
     public List<HistorySummary> list() {

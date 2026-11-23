@@ -24,6 +24,68 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import tools.jackson.databind.json.JsonMapper;
 
 class HistoryServiceTests {
+    @Test
+    void expiryAndSaveShareLifecycleLock() throws Exception {
+        var repository = mock(HistoryRepository.class);
+        var transaction = mock(HistoryTransaction.class);
+        var service = new HistoryService(repository, JsonMapper.builder().build(), transaction);
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var cutoff = Instant.parse("2026-11-16T12:00:00Z");
+        when(transaction.deleteExpired(cutoff)).thenAnswer(invocation -> {
+            entered.countDown();
+            if (!release.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Timed out waiting for test");
+            }
+            return java.util.List.of();
+        });
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var cleanup = executor.submit(() -> service.deleteExpired(cutoff));
+            org.junit.jupiter.api.Assertions.assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            var save = executor.submit(() -> service.save("scenario", HistoryIntegrationTests.content("topic"), cutoff));
+            assertThrows(java.util.concurrent.TimeoutException.class, () -> save.get(100, java.util.concurrent.TimeUnit.MILLISECONDS));
+            release.countDown();
+            cleanup.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            save.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void expiryNotifiesOnlyAfterCommit() {
+        var repository = mock(HistoryRepository.class);
+        var manager = mock(PlatformTransactionManager.class);
+        var status = new SimpleTransactionStatus();
+        var cutoff = Instant.parse("2026-11-16T12:00:00Z");
+        var id = java.util.UUID.randomUUID();
+        when(manager.getTransaction(any())).thenReturn(status);
+        when(repository.deleteExpired(cutoff)).thenReturn(java.util.List.of(id));
+        var service = new HistoryService(repository, JsonMapper.builder().build(), transaction(repository, manager));
+        service.onEviction(ids -> {
+            verify(manager).commit(status);
+            assertEquals(java.util.List.of(id), ids);
+        });
+        service.deleteExpired(cutoff);
+    }
+
+    @Test
+    void expiryCommitFailureDoesNotNotify() {
+        var repository = mock(HistoryRepository.class);
+        var manager = mock(PlatformTransactionManager.class);
+        var cutoff = Instant.parse("2026-11-16T12:00:00Z");
+        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(repository.deleteExpired(cutoff)).thenReturn(java.util.List.of(java.util.UUID.randomUUID()));
+        doThrow(new TransactionSystemException("commit failed")).when(manager).commit(any());
+        var service = new HistoryService(repository, JsonMapper.builder().build(), transaction(repository, manager));
+        var called = new java.util.concurrent.atomic.AtomicBoolean();
+        service.onEviction(ids -> called.set(true));
+        assertThrows(TransactionSystemException.class, () -> service.deleteExpired(cutoff));
+        assertFalse(called.get());
+    }
+
     private HistoryTransaction transaction(
             HistoryRepository repository, PlatformTransactionManager manager) {
         var factory = new ProxyFactory(new HistoryTransaction(repository));

@@ -31,4 +31,9 @@ public class HistoryTransaction {
         beforeCommit.accept(id);
         return removed;
     }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    public List<UUID> deleteExpired(Instant cutoff) {
+        return repository.deleteExpired(cutoff);
+    }
 }
