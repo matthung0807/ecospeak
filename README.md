@@ -1,5 +1,13 @@
 # EcoSpeak
 
+## Vue frontend development and build
+
+The frontend uses Vue 3 and Vite. Java 25, Maven, and Node.js 24 are required for local development. Maven downloads its own pinned Node runtime and installs locked npm dependencies for its build. From the project root, run `mvn clean package`, then `java -jar target/ecospeak-0.0.1-SNAPSHOT.jar`. Set `OPENAI_API_KEY` for real generation. The packaged application serves all frontend assets and APIs on port 8080.
+
+For frontend development, start the backend on port 8080 with `mvn spring-boot:run`. In another terminal, run `npm ci` and `npm run dev` in the `frontend` directory. Open the Vite URL printed in the terminal; `/api` requests are proxied to the backend. Run `npm run build` there to build the frontend independently. Maven builds it automatically during resource generation.
+
+See [Frontend manual integration checklist](docs/frontend-manual-test.md) for user-owned browser testing.
+
 Dialogue playback is described in [Dialogue audio](docs/dialogue-audio.md), including automatic preparation, disabled-until-ready Play, provider configuration, API usage, cache lifetime, and the user-owned manual acceptance checklist.
 
 ## Using the practice page
