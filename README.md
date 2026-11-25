@@ -67,10 +67,9 @@ record atomically deletes older records. Records are ordered by UTC generation
 completion time descending, then canonical UUID string descending for timestamp
 ties. Repeated topics are separate records identified by UUID.
 
-History uses **in-memory H2** and disappears when the application shuts down,
-including development restarts. Generated dialogue history is never stored in
-database files or browser storage. There is no file fallback, pagination, or
-authentication in the current localhost setup.
+The default `local` profile uses in-memory H2, so history disappears on shutdown.
+The `prod` profile stores history in PostgreSQL across restarts, subject to the
+same retention and cleanup rules. There is no pagination or authentication.
 
 Generation responses keep `topic`, `targetPhrase`, and `dialogue`, and add:
 
@@ -94,11 +93,42 @@ when empty. Details return `id`, `createdTime`, `topic`, `targetPhrase`, `scenar
 and ordered `dialogue` entries. Unknown or expired UUIDs return 404, malformed
 UUIDs return 400, and storage failures return 5xx. Reads use `Cache-Control: no-store`.
 
-Dialogue lines are stored as ordered JSON in a SQL TEXT column. A future PostgreSQL
-migration can reuse this representation and the API, but must add its driver,
-schema migration, and database-wide write locking if multiple processes write.
-The current singleton writer lock covers insertion, eviction, and commit in one
-transaction; it is scoped to this single-process application.
+Dialogue lines are stored as ordered JSON in a SQL TEXT column. A database row
+lock coordinates history writes, eviction and cleanup across application instances.
+
+## Database profiles
+
+The default `local` profile needs no database setup. For production, provision an
+empty PostgreSQL database and set `SPRING_PROFILES_ACTIVE=prod`, `DB_URL` (a JDBC
+URL such as `jdbc:postgresql://localhost:5432/ecospeak`), `DB_USERNAME`, and
+`DB_PASSWORD` in the environment before starting the application. Keep credentials
+out of source control. Flyway applies versioned migrations before Hibernate
+validates the schema. An unmanaged nonempty schema is rejected; back it up and
+resolve it explicitly rather than automatically baselining it.
+
+The production pool permits zero idle connections and has a maximum of five.
+Scheduled history cleanup runs hourly and can wake the database, and external
+poolers may retain sessions. Idle scale-to-zero is therefore not guaranteed.
+Reserved quota records survive a crash and do not expire automatically. The audio
+cache remains process-local: retained text can outlive its audio. Existing frontend
+wording may still say that history disappears at shutdown.
+
+To roll back, retain the PostgreSQL database and its backups and run the previous
+application with its local H2 configuration. The previous version cannot read the
+PostgreSQL data; there is no automatic reverse migration or import back into H2.
+
+PostgreSQL integration tests require a disposable PostgreSQL database and Java 25.
+They delete history and quota rows in the configured database. Set `DB_URL`,
+`DB_USERNAME`, `DB_PASSWORD`, and `RUN_POSTGRES_TESTS=true`, then run
+`mvn -Dtest=PostgresqlHistoryIntegrationTests,PostgresqlQuotaIntegrationTests,PostgresqlTransactionIntegrationTests,PostgresqlRestartIntegrationTests,PostgresqlMigrationIntegrationTests test`
+(quote the `-Dtest=...` argument in PowerShell). The optional idle pool test also
+requires `RUN_POSTGRES_IDLE_TEST=true` and takes over one minute.
+
+For example, with Docker installed, a disposable local test database can be started
+with `docker run -d --name ecospeak-postgres-test -e POSTGRES_USER=ecospeak -e POSTGRES_PASSWORD=ecospeak-test-only -e POSTGRES_DB=ecospeak -p 127.0.0.1:55432:5432 postgres:17`.
+Use `jdbc:postgresql://localhost:55432/ecospeak`, username `ecospeak`, and the
+example password above only for this local test database. Production credentials
+must be supplied separately.
 
 Run tests using Java 25 with `mvn test` (or the wrapper if configured locally).
 For browser verification without an API key or paid AI calls, a test-only provider
@@ -333,8 +363,8 @@ calendar week in `Asia/Taipei`. Configure `ecospeak.quota.daily-limit`,
 `ecospeak.quota.weekly-limit`, and `ecospeak.quota.timezone` using Spring Boot
 configuration. Limits must be positive and the timezone must be a valid Java
 time zone ID. Days reset at local midnight and weeks at Monday midnight.
-The existing in-memory database is cleared on application restart, including
-history and quota state.
+Local H2 history and quota state clear on restart; production PostgreSQL retains
+completed usage, active reservations, and idempotency records across restarts.
 
 `GET /api/dialogs/quota` returns the configured timezone and daily and weekly
 `limit`, `used`, `reserved`, `remaining`, and `resetsAt` values, plus

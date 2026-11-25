@@ -15,7 +15,8 @@ class QuotaSchemaTests {
     void ledgerIsIndependentAndFreshDatabaseIsEmpty() throws Exception {
         String url = "jdbc:h2:mem:" + UUID.randomUUID();
         try (var connection = DriverManager.getConnection(url, "sa", "")) {
-            ScriptUtils.executeSqlScript(connection, new ClassPathResource("schema.sql"));
+            ScriptUtils.executeSqlScript(
+                    connection, new ClassPathResource("db/migration/V1__initial_schema.sql"));
             try (var sql = connection.createStatement()) {
                 try (var rows = sql.executeQuery("SELECT COUNT(*) FROM dialogue_quota_lock")) {
                     assertTrue(rows.next());
@@ -43,7 +44,8 @@ class QuotaSchemaTests {
             }
         }
         try (var connection = DriverManager.getConnection(url, "sa", "")) {
-            ScriptUtils.executeSqlScript(connection, new ClassPathResource("schema.sql"));
+            ScriptUtils.executeSqlScript(
+                    connection, new ClassPathResource("db/migration/V1__initial_schema.sql"));
             try (var sql = connection.createStatement();
                     var rows = sql.executeQuery("SELECT COUNT(*) FROM dialogue_generation_request")) {
                 assertTrue(rows.next());

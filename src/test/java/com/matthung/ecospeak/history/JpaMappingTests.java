@@ -31,7 +31,7 @@ class JpaMappingTests {
     @Transactional
     void scalarFieldsRoundTrip() {
         String id = UUID.randomUUID().toString();
-        OffsetDateTime time = OffsetDateTime.parse("2026-11-20T01:02:03.123456789Z");
+        OffsetDateTime time = OffsetDateTime.parse("2026-11-20T01:02:03.123456Z");
         var row = new DialogueHistoryEntity();
         row.setId(id);
         row.setCreatedTime(time);

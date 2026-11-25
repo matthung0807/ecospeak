@@ -1,6 +1,6 @@
 CREATE TABLE dialogue_history (
     id VARCHAR(36) PRIMARY KEY,
-    created_time TIMESTAMP(9) WITH TIME ZONE NOT NULL,
+    created_time TIMESTAMP(6) WITH TIME ZONE NOT NULL,
     topic TEXT NOT NULL,
     target_phrase TEXT NOT NULL,
     scenario TEXT NOT NULL,
@@ -17,9 +17,9 @@ CREATE TABLE dialogue_generation_request (
     id VARCHAR(36) PRIMARY KEY,
     idempotency_key VARCHAR(128) UNIQUE,
     scenario TEXT NOT NULL,
-    reserved_at TIMESTAMP(9) WITH TIME ZONE NOT NULL,
-    daily_period_start TIMESTAMP(9) WITH TIME ZONE NOT NULL,
-    weekly_period_start TIMESTAMP(9) WITH TIME ZONE NOT NULL,
+    reserved_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    daily_period_start TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    weekly_period_start TIMESTAMP(6) WITH TIME ZONE NOT NULL,
     attempt_token VARCHAR(36) NOT NULL,
     state VARCHAR(16) NOT NULL CHECK (state IN ('reserved', 'succeeded', 'failed')),
     history_id VARCHAR(36),
@@ -27,3 +27,4 @@ CREATE TABLE dialogue_generation_request (
 );
 CREATE INDEX dialogue_generation_daily ON dialogue_generation_request (daily_period_start, state);
 CREATE INDEX dialogue_generation_weekly ON dialogue_generation_request (weekly_period_start, state);
+

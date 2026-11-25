@@ -5,6 +5,7 @@ import com.matthung.ecospeak.entity.DialogueHistoryEntity;
 import com.matthung.ecospeak.repository.DialogueHistoryJpaRepository;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,7 +23,7 @@ public class HistoryRepository {
             UUID id, Instant time, String scenario, DialogueResponse response, String json) {
         var row = new DialogueHistoryEntity();
         row.setId(id.toString());
-        row.setCreatedTime(time.atOffset(ZoneOffset.UTC));
+        row.setCreatedTime(time.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC));
         row.setTopic(response.getTopic());
         row.setTargetPhrase(response.getTargetPhrase());
         row.setScenario(scenario);

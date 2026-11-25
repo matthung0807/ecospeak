@@ -18,6 +18,7 @@ public class DialogueGenerationRequestEntity {
     @Column(name = "idempotency_key")
     private String idempotencyKey;
 
+    @Column(columnDefinition = "TEXT")
     private String scenario;
 
     @Column(name = "reserved_at")
@@ -37,6 +38,6 @@ public class DialogueGenerationRequestEntity {
     @Column(name = "history_id")
     private String historyId;
 
-    @Column(name = "response_snapshot")
+    @Column(name = "response_snapshot", columnDefinition = "TEXT")
     private String responseSnapshot;
 }

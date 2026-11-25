@@ -42,7 +42,7 @@ Accepted new generation SHALL reserve one daily and one weekly allowance before 
 - **THEN** its usage is charged to the periods captured at reservation time.
 
 ### Requirement: Keep usage in the history database independently of retention
-Usage and reservations SHALL use the existing H2 database without changing database configuration. Removing or evicting history SHALL NOT restore allowance. With the current in-memory database, application restart SHALL reset history, reservations, and usage together.
+Usage and reservations SHALL use the configured history database. Removing or evicting history SHALL NOT restore allowance. Local in-memory H2 SHALL reset history, reservations, and usage on restart; production PostgreSQL SHALL retain quota state across restarts.
 
 #### Scenario: History removal
 - **WHEN** a counted dialogue is removed manually or by retention
@@ -51,6 +51,10 @@ Usage and reservations SHALL use the existing H2 database without changing datab
 #### Scenario: Restart
 - **WHEN** the application restarts using its current in-memory H2 configuration
 - **THEN** history and all quota state are empty.
+
+#### Scenario: Production restart
+- **WHEN** the application restarts against the same production PostgreSQL database
+- **THEN** completed usage, active reservations, and idempotency records remain available.
 
 ### Requirement: Deduplicate generation retries
 Generation SHALL accept an optional Idempotency-Key header. A key SHALL bind to its normalized scenario for the database lifetime. Repeating a completed key with the same scenario SHALL replay its successful response without provider work or new usage, even after history eviction or quota exhaustion. Missing keys SHALL represent independent requests.

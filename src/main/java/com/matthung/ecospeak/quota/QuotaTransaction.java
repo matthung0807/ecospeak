@@ -6,6 +6,7 @@ import com.matthung.ecospeak.repository.DialogueQuotaLockRepository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -32,7 +33,7 @@ public class QuotaTransaction {
     }
 
     private static OffsetDateTime sql(Instant time) {
-        return time.atOffset(ZoneOffset.UTC);
+        return time.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
     }
 
     private void cleanup(Set<QuotaService.Attempt> pending) {

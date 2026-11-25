@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.matthung.ecospeak.repository.DialogueQuotaLockRepository;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
@@ -88,7 +89,9 @@ class HistoryServiceTests {
 
     private HistoryTransaction transaction(
             HistoryRepository repository, PlatformTransactionManager manager) {
-        var factory = new ProxyFactory(new HistoryTransaction(repository));
+        var locks = mock(DialogueQuotaLockRepository.class);
+        when(locks.lockRow()).thenReturn(java.util.Optional.of(1));
+        var factory = new ProxyFactory(new HistoryTransaction(repository, locks));
         factory.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         return (HistoryTransaction) factory.getProxy();
     }

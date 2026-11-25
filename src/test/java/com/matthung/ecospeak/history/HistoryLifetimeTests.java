@@ -38,7 +38,7 @@ class HistoryLifetimeTests {
         @Bean(destroyMethod = "close")
         HikariDataSource dataSource() throws Exception {
             var properties = new java.util.Properties();
-            try (var stream = new ClassPathResource("application.properties").getInputStream()) {
+            try (var stream = new ClassPathResource("application-local.properties").getInputStream()) {
                 properties.load(stream);
             }
             var datasource = new HikariDataSource();

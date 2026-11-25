@@ -18,11 +18,15 @@ public class DialogueHistoryEntity {
     @Column(name = "created_time")
     private OffsetDateTime createdTime;
 
+    @Column(columnDefinition = "TEXT")
     private String topic;
 
-    @Column(name = "target_phrase")
+    @Column(name = "target_phrase", columnDefinition = "TEXT")
     private String targetPhrase;
 
+    @Column(columnDefinition = "TEXT")
     private String scenario;
+
+    @Column(columnDefinition = "TEXT")
     private String dialogues;
 }

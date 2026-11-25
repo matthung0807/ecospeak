@@ -255,13 +255,33 @@ class HistoryIntegrationTests {
         var first = history.save("Ordering  coffee", content("同じ topic"), time);
         var second = history.save("Other scenario", content("同じ topic"), time.plusSeconds(1));
         var detail = history.find(first).orElseThrow();
-        assertEquals(time, detail.createdTime());
+        assertEquals(Instant.parse("2026-11-16T10:00:00.123456Z"), detail.createdTime());
         assertEquals("Ordering  coffee", detail.scenario());
         assertEquals(content("同じ topic").getDialogue(), detail.dialogue());
         assertEquals("Let's try 咖啡 ☕", detail.targetPhrase());
         assertEquals(
                 List.of(second, first), history.list().stream().map(HistorySummary::id).toList());
         assertNotEquals(first, second);
+    }
+
+    @Test
+    void microsecondTiesAndInclusiveExpiryUseUtcInstants() {
+        Instant time = java.time.OffsetDateTime.parse("2026-11-16T18:00:00.123456789+08:00")
+                .toInstant();
+        Instant normalized = Instant.parse("2026-11-16T10:00:00.123456Z");
+        UUID first = history.save("first", content("first"), time);
+        UUID second = history.save("second", content("second"), time.minusNanos(500));
+        UUID newer = history.save("newer", content("newer"), normalized.plusNanos(1000));
+        assertEquals(normalized, history.find(first).orElseThrow().createdTime());
+        assertEquals(normalized, history.find(second).orElseThrow().createdTime());
+        var tied = java.util.stream.Stream.of(first, second)
+                .sorted(Comparator.comparing(UUID::toString).reversed()).toList();
+        assertEquals(List.of(newer, tied.get(0), tied.get(1)),
+                history.list().stream().map(HistorySummary::id).toList());
+        history.deleteExpired(normalized);
+        assertTrue(history.find(first).isEmpty());
+        assertTrue(history.find(second).isEmpty());
+        assertTrue(history.find(newer).isPresent());
     }
 
     @Test
