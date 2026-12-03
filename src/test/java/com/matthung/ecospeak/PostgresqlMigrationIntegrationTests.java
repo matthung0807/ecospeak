@@ -30,7 +30,7 @@ class PostgresqlMigrationIntegrationTests {
                         .defaultSchema(schema)
                         .schemas(schema)
                         .load();
-                assertEquals(1, flyway.migrate().migrationsExecuted);
+                assertEquals(2, flyway.migrate().migrationsExecuted);
                 assertEquals(0, flyway.migrate().migrationsExecuted);
                 sql.execute("CREATE SCHEMA " + schema + "_unmanaged");
                 sql.execute("CREATE TABLE " + schema + "_unmanaged.existing (id INTEGER)");
@@ -52,7 +52,7 @@ class PostgresqlMigrationIntegrationTests {
         String url = "jdbc:h2:mem:" + UUID.randomUUID();
         try (var connection = DriverManager.getConnection(url, "sa", "")) {
             var flyway = Flyway.configure().dataSource(url, "sa", "").load();
-            assertEquals(1, flyway.migrate().migrationsExecuted);
+            assertEquals(2, flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
         }
     }

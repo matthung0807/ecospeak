@@ -2,7 +2,7 @@
 
 ## Vue frontend development and build
 
-The frontend uses Vue 3 and Vite. Java 25, Maven, and Node.js 24 are required for local development. Maven downloads its own pinned Node runtime and installs locked npm dependencies for its build. From the project root, run `mvn clean package`, then `java -jar target/ecospeak-0.0.1-SNAPSHOT.jar`. Set `OPENAI_API_KEY` for real generation. The packaged application serves all frontend assets and APIs on port 8080.
+The frontend uses Vue 3 and Vite. Java 21, Maven, and Node.js 24 are required for local development. Maven downloads its own pinned Node runtime and installs locked npm dependencies for its build. From the project root, run `mvn clean package`, then `java -jar target/ecospeak-0.0.1-SNAPSHOT.jar`. Set `OPENAI_API_KEY` for real generation. The packaged application serves all frontend assets and APIs on port 8080.
 
 For frontend development, start the backend on port 8080 with `mvn spring-boot:run`. In another terminal, run `npm ci` and `npm run dev` in the `frontend` directory. Open the Vite URL printed in the terminal; `/api` requests are proxied to the backend. Run `npm run build` there to build the frontend independently. Maven builds it automatically during resource generation.
 
@@ -28,7 +28,7 @@ learning effectiveness.
 
 ## Generation API
 
-Run with Java 25 and `OPENAI_API_KEY` set: `./mvnw spring-boot:run`.
+Run with Java 21 and `OPENAI_API_KEY` set: `./mvnw spring-boot:run`.
 The default URL is `http://localhost:8080`; `PORT` can override the port.
 
 `POST /api/dialogs/generate` accepts a JSON object with a required string `scenario`:
@@ -52,7 +52,7 @@ The prompt requests a natural A/B conversation of 4–5 lines with the target ph
 These content constraints are prompt instructions, not application-level checks of
 the generated dialogue's language quality, length, or phrase occurrence.
 
-Run backend tests with `./mvnw test` using Java 25. Tests mock provider access and
+Run backend tests with `./mvnw test` using Java 21. Tests mock provider access and
 do not need a real API key.
 
 ## Dialogue history
@@ -117,7 +117,7 @@ To roll back, retain the PostgreSQL database and its backups and run the previou
 application with its local H2 configuration. The previous version cannot read the
 PostgreSQL data; there is no automatic reverse migration or import back into H2.
 
-PostgreSQL integration tests require a disposable PostgreSQL database and Java 25.
+PostgreSQL integration tests require a disposable PostgreSQL database and Java 21.
 They delete history and quota rows in the configured database. Set `DB_URL`,
 `DB_USERNAME`, `DB_PASSWORD`, and `RUN_POSTGRES_TESTS=true`, then run
 `mvn -Dtest=PostgresqlHistoryIntegrationTests,PostgresqlQuotaIntegrationTests,PostgresqlTransactionIntegrationTests,PostgresqlRestartIntegrationTests,PostgresqlMigrationIntegrationTests test`
@@ -130,7 +130,7 @@ Use `jdbc:postgresql://localhost:55432/ecospeak`, username `ecospeak`, and the
 example password above only for this local test database. Production credentials
 must be supplied separately.
 
-Run tests using Java 25 with `mvn test` (or the wrapper if configured locally).
+Run tests using Java 21 with `mvn test` (or the wrapper if configured locally).
 For browser verification without an API key or paid AI calls, a test-only provider
 stub is available:
 
@@ -376,3 +376,19 @@ for another scenario returns 409 `idempotency_conflict`. Exhaustion returns
 429 `dialogue_quota_exceeded`, the quota snapshot, and `Retry-After` seconds.
 Quota storage failures return 503. A successful generation now always saves
 history: a save failure returns an error instead of unsaved generated content.
+
+## Google registration and sign-in
+
+Google-only sign-in is optional and disabled by default. See
+[Google setup, durable local database and verification SQL](docs/google-authentication.md)
+and the [owner-run UAT checklist and sign-off](docs/google-authentication-uat.md).
+Enabled sign-in uses the `local-auth` PostgreSQL profile and environment-only
+credentials. Accounts persist; sessions end on restart. Existing features and
+shared quota/history remain public. Final acceptance requires the owner's real
+Google UAT and explicit confirmation.
+
+On macOS, use `./mvnw clean package -DargLine=-Djava.io.tmpdir=/private/tmp`
+so the audio regression tests use a physical temporary path instead of a symlink.
+
+Google registration local UAT and final acceptance were confirmed by the product
+owner on 2026-12-03; see the [acceptance record](docs/google-authentication-uat.md).

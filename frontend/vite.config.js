@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 export default defineConfig({
     plugins: [vue()],
-    server: { proxy: { '/api': 'http://localhost:8080' } },
+    server: { proxy: Object.fromEntries(['/api', '/oauth2', '/login/oauth2'].map(path => [path, { target: 'http://localhost:8080', changeOrigin: false }])) },
     build: {
         outDir: '../target/frontend',
         emptyOutDir: true,

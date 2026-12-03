@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import AudioPlayer from './AudioPlayer.vue';
+import AccountControls from './AccountControls.vue';
 import './style.css';
 
 const page = location.pathname.endsWith('/history.html') ? 'history' : location.pathname.endsWith('/dialogue.html') ? 'dialogue' : 'practice';
@@ -111,7 +112,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="shell">
-    <header><a class="brand" href="index.html">EcoSpeak</a><p class="eyebrow">A little practice, every day</p></header>
+    <header><div><a class="brand" href="index.html">EcoSpeak</a><p class="eyebrow">A little practice, every day</p></div><AccountControls /></header>
     <section v-if="page === 'practice'" class="card">
       <h1>Practice natural English</h1><p class="subtitle">Practice natural English in 3 minutes.</p>
       <label for="scenario">Scenario</label><input id="scenario" v-model="scenario" @input="edited" placeholder="Ordering coffee" :aria-invalid="error === 'Please enter a scenario.' ? 'true' : undefined" aria-describedby="error">

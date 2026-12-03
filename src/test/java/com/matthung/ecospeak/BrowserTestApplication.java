@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Bean;
  */
 public class BrowserTestApplication {
     public static void main(String[] args) {
-        var application = new SpringApplication(EcospeakApplication.class, StubProvider.class);
+        var application = new SpringApplication(EcospeakApplication.class, StubProvider.class, BrowserAuthFixtures.class);
         application.setDefaultProperties(
                 java.util.Map.of(
                         "spring.main.allow-bean-definition-overriding",
