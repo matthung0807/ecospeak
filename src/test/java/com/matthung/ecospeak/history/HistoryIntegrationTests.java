@@ -1,5 +1,7 @@
 package com.matthung.ecospeak.history;
 
+import static com.matthung.ecospeak.TestUsers.OWNER;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -75,9 +77,11 @@ class HistoryIntegrationTests {
 
     @BeforeEach
     void setup() {
+        com.matthung.ecospeak.TestUsers.ensure(jdbc);
         jdbc.update("DELETE FROM dialogue_history");
         jdbc.update("DELETE FROM dialogue_generation_request");
-        mvc = MockMvcBuilders.standaloneSetup(generation, reads).build();
+        mvc = MockMvcBuilders.standaloneSetup(generation, reads).defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/")
+                .requestAttr(com.matthung.ecospeak.auth.CurrentAccount.REQUEST_ATTRIBUTE, OWNER)).build();
     }
 
     @Test
@@ -156,7 +160,7 @@ class HistoryIntegrationTests {
                                 "SELECT COUNT(*) FROM dialogue_generation_request WHERE"
                                         + " state='reserved'",
                                 Integer.class));
-                history.save("other", content("other"), Instant.now());
+                history.save(OWNER, "other", content("other"), Instant.now());
             } finally {
                 release.countDown();
             }
@@ -205,12 +209,12 @@ class HistoryIntegrationTests {
     void finalizationFailureRollsBackHistoryAndPreservesAudio() throws Exception {
         when(speech.synthesize(anyString(), anyString(), any(), anyInt()))
                 .thenReturn(new byte[] { 1, 2 });
-        var oldest = history.save("scenario", content("old"), Instant.EPOCH);
-        audio.prepare(oldest);
+        var oldest = history.save(OWNER, "scenario", content("old"), Instant.EPOCH);
+        audio.prepare(OWNER, oldest);
         awaitAudio(oldest);
-        byte[] beforeAudio = audio.read(oldest);
+        byte[] beforeAudio = audio.read(OWNER, oldest);
         for (int i = 0; i < 9; i++) {
-            history.save("scenario", content("existing"), Instant.now());
+            history.save(OWNER, "scenario", content("existing"), Instant.now());
         }
         var before = history.list();
         when(provider.generate("Coffee")).thenReturn(content("new"));
@@ -224,7 +228,7 @@ class HistoryIntegrationTests {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"scenario\":\"Coffee\"}")));
         assertEquals(before, history.list());
-        assertArrayEquals(beforeAudio, audio.read(oldest));
+        assertArrayEquals(beforeAudio, audio.read(OWNER, oldest));
         assertEquals(
                 0,
                 jdbc.queryForObject(
@@ -251,9 +255,9 @@ class HistoryIntegrationTests {
     void roundTripAndDuplicateTopics() {
         assertTrue(history.list().isEmpty());
         var time = Instant.parse("2026-11-16T10:00:00.123456789Z");
-        var first = history.save("Ordering  coffee", content("同じ topic"), time);
-        var second = history.save("Other scenario", content("同じ topic"), time.plusSeconds(1));
-        var detail = history.find(first).orElseThrow();
+        var first = history.save(OWNER, "Ordering  coffee", content("同じ topic"), time);
+        var second = history.save(OWNER, "Other scenario", content("同じ topic"), time.plusSeconds(1));
+        var detail = history.find(OWNER, first).orElseThrow();
         assertEquals(Instant.parse("2026-11-16T10:00:00.123456Z"), detail.createdTime());
         assertEquals("Ordering  coffee", detail.scenario());
         assertEquals(content("同じ topic").getDialogue(), detail.dialogue());
@@ -268,19 +272,19 @@ class HistoryIntegrationTests {
         Instant time = java.time.OffsetDateTime.parse("2026-11-16T18:00:00.123456789+08:00")
                 .toInstant();
         Instant normalized = Instant.parse("2026-11-16T10:00:00.123456Z");
-        UUID first = history.save("first", content("first"), time);
-        UUID second = history.save("second", content("second"), time.minusNanos(500));
-        UUID newer = history.save("newer", content("newer"), normalized.plusNanos(1000));
-        assertEquals(normalized, history.find(first).orElseThrow().createdTime());
-        assertEquals(normalized, history.find(second).orElseThrow().createdTime());
+        UUID first = history.save(OWNER, "first", content("first"), time);
+        UUID second = history.save(OWNER, "second", content("second"), time.minusNanos(500));
+        UUID newer = history.save(OWNER, "newer", content("newer"), normalized.plusNanos(1000));
+        assertEquals(normalized, history.find(OWNER, first).orElseThrow().createdTime());
+        assertEquals(normalized, history.find(OWNER, second).orElseThrow().createdTime());
         var tied = java.util.stream.Stream.of(first, second)
                 .sorted(Comparator.comparing(UUID::toString).reversed()).toList();
         assertEquals(List.of(newer, tied.get(0), tied.get(1)),
                 history.list().stream().map(HistorySummary::id).toList());
         history.deleteExpired(normalized);
-        assertTrue(history.find(first).isEmpty());
-        assertTrue(history.find(second).isEmpty());
-        assertTrue(history.find(newer).isPresent());
+        assertTrue(history.find(OWNER, first).isEmpty());
+        assertTrue(history.find(OWNER, second).isEmpty());
+        assertTrue(history.find(OWNER, newer).isPresent());
     }
 
     @Test
@@ -288,16 +292,16 @@ class HistoryIntegrationTests {
         var time = Instant.parse("2026-11-16T10:00:00Z");
         var ids = new ArrayList<UUID>();
         for (int i = 0; i < 10; i++) {
-            ids.add(history.save("scenario", content("topic"), time.plusSeconds(i)));
+            ids.add(history.save(OWNER, "scenario", content("topic"), time.plusSeconds(i)));
         }
         assertEquals(10, history.list().size());
-        history.save("scenario", content("eleventh"), time.plusSeconds(10));
-        assertTrue(history.find(ids.getFirst()).isEmpty());
+        history.save(OWNER, "scenario", content("eleventh"), time.plusSeconds(10));
+        assertTrue(history.find(OWNER, ids.getFirst()).isEmpty());
         assertEquals("eleventh", history.list().getFirst().topic());
         jdbc.update("DELETE FROM dialogue_history");
         ids.clear();
         for (int i = 0; i < 30; i++) {
-            ids.add(history.save("scenario", content("tie"), time));
+            ids.add(history.save(OWNER, "scenario", content("tie"), time));
         }
         var expected = ids.stream()
                 .sorted(Comparator.comparing(UUID::toString).reversed())
@@ -317,7 +321,7 @@ class HistoryIntegrationTests {
                 futures.add(
                         pool.submit(
                                 () -> {
-                                    history.save(
+                                    history.save(OWNER,
                                             "scenario",
                                             content("topic " + number),
                                             time.plusSeconds(number));
@@ -341,7 +345,7 @@ class HistoryIntegrationTests {
     @Test
     void cleanupFailureRollsBackInsertionAndDeletion() {
         for (int i = 0; i < 10; i++) {
-            history.save("scenario", content("old " + i), Instant.now());
+            history.save(OWNER, "scenario", content("old " + i), Instant.now());
         }
         var before = history.list();
         doAnswer(
@@ -350,10 +354,10 @@ class HistoryIntegrationTests {
                     throw new IllegalStateException("cleanup failure");
                 })
                 .when(repository)
-                .trim();
+                .trim(OWNER);
         assertThrows(
                 IllegalStateException.class,
-                () -> history.save("scenario", content("new"), Instant.now()));
+                () -> history.save(OWNER, "scenario", content("new"), Instant.now()));
         assertEquals(before, history.list());
     }
 
@@ -393,21 +397,21 @@ class HistoryIntegrationTests {
                 .andExpect(
                         org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
                                 .json("[]"));
-        var oldest = history.save("scenario", content("old"), Instant.EPOCH);
+        var oldest = history.save(OWNER, "scenario", content("old"), Instant.EPOCH);
         for (int i = 0; i < 10; i++) {
-            history.save("scenario", content("new"), Instant.now());
+            history.save(OWNER, "scenario", content("new"), Instant.now());
         }
         mvc.perform(get("/api/dialogs/history/" + oldest)).andExpect(status().isNotFound());
-        doThrow(new IllegalStateException("db unavailable")).when(repository).list();
+        doThrow(new IllegalStateException("db unavailable")).when(repository).list(OWNER);
         mvc.perform(get("/api/dialogs/history")).andExpect(status().is5xxServerError());
-        doThrow(new IllegalStateException("db unavailable")).when(repository).find(any());
+        doThrow(new IllegalStateException("db unavailable")).when(repository).find(any(), any());
         mvc.perform(get("/api/dialogs/history/" + oldest)).andExpect(status().is5xxServerError());
         verifyNoInteractions(provider);
     }
 
     @Test
     void corruptStoredContentIsNotReturnedAsSuccess() throws Exception {
-        var id = history.save("scenario", content("topic"), Instant.now());
+        var id = history.save(OWNER, "scenario", content("topic"), Instant.now());
         jdbc.update("UPDATE dialogue_history SET dialogues = ? WHERE id = ?", "[]", id.toString());
         mvc.perform(get("/api/dialogs/history/" + id)).andExpect(status().is5xxServerError());
     }
@@ -415,7 +419,7 @@ class HistoryIntegrationTests {
     private void awaitAudio(UUID id) throws Exception {
         long end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < end) {
-            if ("ready".equals(audio.status(id).status())) {
+            if ("ready".equals(audio.status(OWNER, id).status())) {
                 return;
             }
             Thread.sleep(10);
@@ -427,12 +431,12 @@ class HistoryIntegrationTests {
     void audioSurvivesRollbackAndExpiresOnlyAfterCommittedRetention() throws Exception {
         when(speech.synthesize(anyString(), anyString(), any(), anyInt()))
                 .thenReturn(new byte[] { 1, 2 });
-        var oldest = history.save("scenario", content("old"), Instant.EPOCH);
-        audio.prepare(oldest);
+        var oldest = history.save(OWNER, "scenario", content("old"), Instant.EPOCH);
+        audio.prepare(OWNER, oldest);
         awaitAudio(oldest);
-        byte[] before = audio.read(oldest);
+        byte[] before = audio.read(OWNER, oldest);
         for (int i = 0; i < 9; i++) {
-            history.save("scenario", content("retained"), Instant.now());
+            history.save(OWNER, "scenario", content("retained"), Instant.now());
         }
         doAnswer(
                 call -> {
@@ -440,20 +444,20 @@ class HistoryIntegrationTests {
                     throw new IllegalStateException("rollback");
                 })
                 .when(repository)
-                .trim();
+                .trim(OWNER);
         assertThrows(
                 IllegalStateException.class,
-                () -> history.save("scenario", content("failed"), Instant.now()));
-        assertArrayEquals(before, audio.read(oldest));
-        assertTrue(history.find(oldest).isPresent());
-        doCallRealMethod().when(repository).trim();
-        history.save("scenario", content("committed"), Instant.now());
+                () -> history.save(OWNER, "scenario", content("failed"), Instant.now()));
+        assertArrayEquals(before, audio.read(OWNER, oldest));
+        assertTrue(history.find(OWNER, oldest).isPresent());
+        doCallRealMethod().when(repository).trim(OWNER);
+        history.save(OWNER, "scenario", content("committed"), Instant.now());
         assertEquals(10, history.list().size());
         assertEquals(
                 404,
                 assertThrows(
                         com.matthung.ecospeak.audio.AudioFailure.class,
-                        () -> audio.read(oldest))
+                        () -> audio.read(OWNER, oldest))
                         .status());
         assertFalse(
                 java.nio.file.Files.exists(
@@ -476,12 +480,12 @@ class HistoryIntegrationTests {
                                 exited.countDown();
                             }
                         });
-        var oldest = history.save("scenario", content("old"), Instant.EPOCH);
+        var oldest = history.save(OWNER, "scenario", content("old"), Instant.EPOCH);
         try {
-            audio.prepare(oldest);
+            audio.prepare(OWNER, oldest);
             assertTrue(entered.await(2, java.util.concurrent.TimeUnit.SECONDS));
             for (int i = 0; i < 10; i++) {
-                history.save("scenario", content("new"), Instant.now());
+                history.save(OWNER, "scenario", content("new"), Instant.now());
             }
             assertTrue(exited.await(2, java.util.concurrent.TimeUnit.SECONDS));
             assertFalse(
@@ -491,7 +495,7 @@ class HistoryIntegrationTests {
                     404,
                     assertThrows(
                             com.matthung.ecospeak.audio.AudioFailure.class,
-                            () -> audio.status(oldest))
+                            () -> audio.status(OWNER, oldest))
                             .status());
         } finally {
             release.countDown();

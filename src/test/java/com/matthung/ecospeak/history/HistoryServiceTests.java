@@ -1,5 +1,7 @@
 package com.matthung.ecospeak.history;
 
+import static com.matthung.ecospeak.TestUsers.OWNER;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -44,7 +46,7 @@ class HistoryServiceTests {
         try {
             var cleanup = executor.submit(() -> service.deleteExpired(cutoff));
             org.junit.jupiter.api.Assertions.assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
-            var save = executor.submit(() -> service.save("scenario", HistoryIntegrationTests.content("topic"), cutoff));
+            var save = executor.submit(() -> service.save(OWNER, "scenario", HistoryIntegrationTests.content("topic"), cutoff));
             assertThrows(java.util.concurrent.TimeoutException.class, () -> save.get(100, java.util.concurrent.TimeUnit.MILLISECONDS));
             release.countDown();
             cleanup.get(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -91,7 +93,10 @@ class HistoryServiceTests {
             HistoryRepository repository, PlatformTransactionManager manager) {
         var locks = mock(DialogueQuotaLockRepository.class);
         when(locks.lockRow()).thenReturn(java.util.Optional.of(1));
-        var factory = new ProxyFactory(new HistoryTransaction(repository, locks));
+        var accounts = mock(com.matthung.ecospeak.auth.AppUserRepository.class);
+        when(accounts.lockAccount(OWNER)).thenReturn(java.util.Optional.of(
+                new com.matthung.ecospeak.auth.AppUser()));
+        var factory = new ProxyFactory(new HistoryTransaction(repository, locks, accounts));
         factory.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         return (HistoryTransaction) factory.getProxy();
     }
@@ -103,7 +108,7 @@ class HistoryServiceTests {
         var status = new SimpleTransactionStatus();
         when(manager.getTransaction(any())).thenReturn(status);
         var evicted = java.util.UUID.randomUUID();
-        when(repository.trim()).thenReturn(java.util.List.of(evicted));
+        when(repository.trim(OWNER)).thenReturn(java.util.List.of(evicted));
         var service = new HistoryService(repository, JsonMapper.builder().build(), transaction(repository, manager));
         service.onEviction(
                 ids -> {
@@ -112,7 +117,7 @@ class HistoryServiceTests {
                     throw new IllegalStateException("cache unavailable");
                 });
         assertNotNull(
-                service.save("scenario", HistoryIntegrationTests.content("topic"), Instant.now()));
+                service.save(OWNER, "scenario", HistoryIntegrationTests.content("topic"), Instant.now()));
     }
 
     @Test
@@ -120,14 +125,14 @@ class HistoryServiceTests {
         var repository = mock(HistoryRepository.class);
         var manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(repository.trim()).thenReturn(java.util.List.of(java.util.UUID.randomUUID()));
+        when(repository.trim(OWNER)).thenReturn(java.util.List.of(java.util.UUID.randomUUID()));
         doThrow(new TransactionSystemException("commit failed")).when(manager).commit(any());
         var service = new HistoryService(repository, JsonMapper.builder().build(), transaction(repository, manager));
         var called = new java.util.concurrent.atomic.AtomicBoolean();
         service.onEviction(ids -> called.set(true));
         assertThrows(
                 TransactionSystemException.class,
-                () -> service.save(
+                () -> service.save(OWNER,
                         "scenario",
                         HistoryIntegrationTests.content("topic"),
                         Instant.now()));
@@ -144,7 +149,7 @@ class HistoryServiceTests {
                 .thenThrow(new IllegalArgumentException("serialization failed"));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.save(
+                () -> service.save(OWNER,
                         "scenario",
                         HistoryIntegrationTests.content("topic"),
                         Instant.now()));
@@ -159,17 +164,17 @@ class HistoryServiceTests {
         when(manager.getTransaction(any())).thenReturn(status);
         doThrow(new IllegalStateException("insert failed"))
                 .when(repository)
-                .insert(any(), any(), any(), any(), any());
+                .insert(any(), any(), any(), any(), any(), any());
         var service = new HistoryService(repository, JsonMapper.builder().build(), transaction(repository, manager));
         assertThrows(
                 IllegalStateException.class,
-                () -> service.save(
+                () -> service.save(OWNER,
                         "scenario",
                         HistoryIntegrationTests.content("topic"),
                         Instant.now()));
         verify(manager).rollback(status);
         verify(manager, never()).commit(any());
-        verify(repository, never()).trim();
+        verify(repository, never()).trim(OWNER);
     }
 
     @Test
@@ -182,14 +187,14 @@ class HistoryServiceTests {
         var service = new HistoryService(repository, JsonMapper.builder().build(), transaction(repository, manager));
         assertThrows(
                 TransactionSystemException.class,
-                () -> service.save(
+                () -> service.save(OWNER,
                         "scenario",
                         HistoryIntegrationTests.content("topic"),
                         Instant.now()));
         var order = inOrder(repository, manager);
         order.verify(manager).getTransaction(any());
-        order.verify(repository).insert(any(), any(), any(), any(), any());
-        order.verify(repository).trim();
+        order.verify(repository).insert(any(), any(), any(), any(), any(), any());
+        order.verify(repository).trim(OWNER);
         order.verify(manager).commit(status);
     }
 }

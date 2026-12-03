@@ -16,7 +16,7 @@ class PostgresqlMigrationIntegrationTests {
         try (var database = new TestDatabase(); var unmanagedDatabase = new TestDatabase()) {
             var flyway = Flyway.configure().dataSource(database.url(), database.username(), database.password())
                     .defaultSchema(database.schema()).load();
-            assertEquals(2, flyway.migrate().migrationsExecuted);
+            assertEquals(3, flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
             flyway.validate();
             try (var connection = unmanagedDatabase.schemaConnection(); var sql = connection.createStatement()) {

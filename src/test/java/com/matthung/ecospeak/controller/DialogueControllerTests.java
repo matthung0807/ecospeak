@@ -1,5 +1,7 @@
 package com.matthung.ecospeak.controller;
 
+import static com.matthung.ecospeak.TestUsers.OWNER;
+
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.eq;
@@ -40,16 +42,17 @@ class DialogueControllerTests {
         service = mock(DialogueService.class);
         history = mock(HistoryService.class);
         quota = mock(QuotaService.class);
-        when(quota.admit(any(), anyString()))
+        when(quota.admit(eq(OWNER), any(), anyString()))
                 .thenReturn(
                         new QuotaService.Admission(
-                                "reserved", new QuotaService.Attempt("id", "token"), null, null));
-        when(history.save(anyString(), any(), any(), any()))
+                                "reserved", new QuotaService.Attempt(OWNER, "id", "token"), null, null));
+        when(history.save(eq(OWNER), anyString(), any(), any(), any()))
                 .thenReturn(java.util.UUID.randomUUID());
         mvc = MockMvcBuilders.standaloneSetup(
                 new DialogueController(
                         service, history, quota, JsonMapper.builder().build()))
-                .build();
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/")
+                .requestAttr(com.matthung.ecospeak.auth.CurrentAccount.REQUEST_ATTRIBUTE, OWNER)).build();
     }
 
     @Test
@@ -117,7 +120,7 @@ class DialogueControllerTests {
         var response = validResponse();
         var id = java.util.UUID.randomUUID();
         when(service.generate("Coffee")).thenReturn(response);
-        when(history.save(eq("Coffee"), same(response), any(), any())).thenReturn(id);
+        when(history.save(eq(OWNER), eq("Coffee"), same(response), any(), any())).thenReturn(id);
         mvc.perform(
                 post("/api/dialogs/generate")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -125,14 +128,14 @@ class DialogueControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.historySaved").value(true))
                 .andExpect(jsonPath("$.historyId").value(id.toString()));
-        verify(history).save(eq("Coffee"), same(response), any(), any());
+        verify(history).save(eq(OWNER), eq("Coffee"), same(response), any(), any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "serialization", "insert", "cleanup", "commit" })
     void storageFailureDoesNotReturnGeneratedContent(String stage) throws Exception {
         when(service.generate("Coffee")).thenReturn(validResponse());
-        when(history.save(anyString(), any(), any(), any()))
+        when(history.save(eq(OWNER), anyString(), any(), any(), any()))
                 .thenThrow(new IllegalStateException(stage));
         org.junit.jupiter.api.Assertions.assertThrows(
                 jakarta.servlet.ServletException.class,
@@ -184,8 +187,8 @@ class DialogueControllerTests {
 
     @Test
     void storageFailureDoesNotInvokeProvider() throws Exception {
-        when(quota.admit(any(), anyString())).thenThrow(new IllegalStateException("offline"));
-        when(quota.snapshot()).thenThrow(new IllegalStateException("offline"));
+        when(quota.admit(eq(OWNER), any(), anyString())).thenThrow(new IllegalStateException("offline"));
+        when(quota.snapshot(OWNER)).thenThrow(new IllegalStateException("offline"));
         mvc.perform(get("/api/dialogs/quota"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string("Cache-Control", "no-store"));
@@ -203,8 +206,8 @@ class DialogueControllerTests {
         var period = new QuotaService.Period(2, 1, 1, 0, reset);
         var snapshot = new QuotaService.Snapshot(
                 "Asia/Taipei", period, period, reset, List.of("daily", "weekly"));
-        when(quota.snapshot()).thenReturn(snapshot);
-        when(quota.admit(any(), anyString()))
+        when(quota.snapshot(OWNER)).thenReturn(snapshot);
+        when(quota.admit(eq(OWNER), any(), anyString()))
                 .thenReturn(
                         new QuotaService.Admission(
                                 "dialogue_quota_exceeded", null, null, snapshot));
@@ -237,7 +240,7 @@ class DialogueControllerTests {
                 ? List.of("daily", "weekly")
                 : List.of(kind.equals("weekly") ? "weekly" : "daily");
         var snapshot = new QuotaService.Snapshot("Asia/Taipei", day, week, reset, exhausted);
-        when(quota.admit(any(), anyString()))
+        when(quota.admit(eq(OWNER), any(), anyString()))
                 .thenReturn(
                         new QuotaService.Admission(
                                 "dialogue_quota_exceeded", null, null, snapshot));

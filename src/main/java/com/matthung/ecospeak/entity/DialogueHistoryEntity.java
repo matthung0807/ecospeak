@@ -13,7 +13,11 @@ import lombok.Setter;
 @Getter
 @Setter
 public class DialogueHistoryEntity {
-    @Id private String id;
+    @Id
+    private String id;
+
+    @Column(name = "owner_user_id", length = 36)
+    private String ownerUserId;
 
     @Column(name = "created_time")
     private OffsetDateTime createdTime;

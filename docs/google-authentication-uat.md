@@ -1,5 +1,13 @@
 # Google authentication owner UAT
 
+For registered-user access, see the
+[owner UI/Google checklist](registered-user-access.md#owner-run-ui-and-google-uat-checklist)
+and [frontend UI approval](registered-user-access.md#frontend-ui-acceptance),
+reported by the owner on 2026-12-04.
+All UI testing is owner-run. The earlier acceptance record below is historical
+and does not accept private history/audio or independent account quotas.
+
+
 ## Registration capacity follow-up — acceptance pending
 
 The historical acceptance below covers the original Google sign-in feature.
@@ -14,7 +22,7 @@ reset owner accounts to construct these cases.
   and last-login time, and unchanged count.
 - [ ] Restart using the same disposable database: new registration remains blocked
   and existing-account login still succeeds.
-- [ ] Confirm anonymous dialogue generation, history, and audio remain available
+- [ ] Confirm anonymous dialogue generation, history, quota, and audio are blocked
   after capacity rejection.
 
 Owner confirmation/date: **PENDING**. Backend automated tests do not constitute
@@ -29,7 +37,7 @@ frontend UI/browser testing is performed for this change.
   instances competing for the final slot, failed-insert rollback, and restart.
 - Full backend regression and Maven package: 133 tests, zero failures/errors,
   2 opt-in tests skipped; executable JAR built successfully. The updated mock
-  OIDC capacity test also verifies anonymous history/quota access and that
+  OIDC capacity test also verifies anonymous history/quota denial and that
   generation/audio requests reach normal validation rather than authentication
   rejection. External AI and real Google services were not used.
 - Database tests used isolated, disposable schemas in `ecospeak_test` on port

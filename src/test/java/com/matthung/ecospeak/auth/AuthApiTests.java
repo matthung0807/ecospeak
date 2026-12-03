@@ -40,9 +40,11 @@ class AuthApiTests {
                 .andExpect(jsonPath("$.user").isEmpty());
         mvc.perform(get("/index.html")).andExpect(status().isOk());
         mvc.perform(get("/oauth2/authorization/google")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/dialogs/history")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/dialogs/quota")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/dialogs/generate").contentType("application/json").content("{}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/dialogs/history/invalid/audio")).andExpect(status().isBadRequest());
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/dialogs/history/invalid/audio")).andExpect(status().isUnauthorized());
     }
 
     @Test

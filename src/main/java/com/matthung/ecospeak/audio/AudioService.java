@@ -69,8 +69,8 @@ public class AudioService {
         timer.scheduleWithFixedDelay(this::reconcile, 30, 30, TimeUnit.SECONDS);
     }
 
-    private HistoryDetail require(UUID id) {
-        return history.find(id).orElseThrow(() -> new AudioFailure(404, "dialogue_not_found"));
+    private HistoryDetail require(String owner, UUID id) {
+        return history.find(owner, id).orElseThrow(() -> new AudioFailure(404, "dialogue_not_found"));
     }
 
     private State state(UUID id, String status, String code) {
@@ -92,10 +92,10 @@ public class AudioService {
         return state(id, "not_generated", null);
     }
 
-    public State status(UUID id) {
+    public State status(String owner, UUID id) {
         return history.coordinated(
                 () -> {
-                    require(id);
+                    require(owner, id);
                     try {
                         return current(id);
                     } catch (IOException failure) {
@@ -104,10 +104,10 @@ public class AudioService {
                 });
     }
 
-    public State prepare(UUID id) {
+    public State prepare(String owner, UUID id) {
         return history.coordinated(
                 () -> {
-                    var detail = require(id);
+                    var detail = require(owner, id);
                     if (closed || !cacheAvailable) {
                         throw new AudioFailure(503, "audio_storage_unavailable");
                     }
@@ -134,7 +134,7 @@ public class AudioService {
                     long deadline = System.nanoTime() + config.getDeadline().toNanos();
                     job.task = new FutureTask<>(
                             () -> {
-                                generate(id, detail, job, deadline);
+                                generate(owner, id, detail, job, deadline);
                                 return null;
                             });
                     jobs.put(id, job);
@@ -165,7 +165,7 @@ public class AudioService {
                 });
     }
 
-    private void generate(UUID id, HistoryDetail detail, Job job, long deadline) {
+    private void generate(String owner, UUID id, HistoryDetail detail, Job job, long deadline) {
         try {
             byte[] wav = WavAssembler.assemble(detail.dialogue(), provider, config, deadline);
             history.coordinated(
@@ -176,7 +176,7 @@ public class AudioService {
                         if (deadline - System.nanoTime() <= 0) {
                             throw new AudioFailure(504, "audio_timeout");
                         }
-                        require(id);
+                        require(owner, id);
                         try {
                             cache.publish(id, wav);
                         } catch (IOException failure) {
@@ -210,10 +210,10 @@ public class AudioService {
         }
     }
 
-    public byte[] read(UUID id) {
+    public byte[] read(String owner, UUID id) {
         return history.coordinated(
                 () -> {
-                    require(id);
+                    require(owner, id);
                     try {
                         return cache.read(id);
                     } catch (IOException failure) {

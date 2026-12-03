@@ -34,16 +34,16 @@ The history page SHALL show a remaining-time notice for each listed dialogue bas
 - **THEN** the notices refresh at least once per minute without requiring a page reload
 
 ### Requirement: Retain the newest ten records atomically
-The system SHALL retain at most ten committed records. Each save SHALL atomically insert the record and remove records outside the newest ten. Ordering SHALL use creation time descending, followed by canonical UUID string descending for equal timestamps. Reads and retention SHALL use the same ordering. Concurrent saves SHALL preserve this limit and rollback SHALL preserve previous history.
+The system SHALL retain at most ten committed records per account. Each save SHALL atomically insert the record and remove records outside that owner's newest ten. Ordering SHALL use creation time descending, followed by canonical UUID string descending for equal timestamps. Reads and retention SHALL use the same ordering. Concurrent saves SHALL preserve this per-account limit and rollback SHALL preserve previous history.
 
 #### Scenario: Eleventh record evicts oldest
-- **GIVEN** ten saved records exist
-- **WHEN** another record is successfully saved
-- **THEN** exactly the newest ten records remain and the removed UUID is no longer retrievable
+- **GIVEN** ten saved records exist for one account
+- **WHEN** another record is successfully saved for that account
+- **THEN** exactly that account's newest ten records remain and other accounts' records are unaffected and the removed UUID is no longer retrievable
 
 #### Scenario: Concurrent saves and tied timestamps
-- **WHEN** concurrent saves produce more than ten records, including equal timestamps
-- **THEN** committed history contains the newest ten under the defined timestamp and UUID ordering
+- **WHEN** concurrent saves for one account produce more than ten records, including equal timestamps
+- **THEN** that account's committed history contains the newest ten under the defined timestamp and UUID ordering
 - **AND** repeated reads return the same order and no read observes an intermediate eleventh record
 
 #### Scenario: Save transaction fails
@@ -55,18 +55,18 @@ The system SHALL retain at most ten committed records. Each save SHALL atomicall
 - **THEN** they have distinct UUIDs and can each be retrieved while retained
 
 ### Requirement: Retrieve saved history without generation
-The system SHALL expose `GET /api/dialogs/history` returning HTTP 200 with an array of retained summaries containing `id`, `createdTime`, and `topic` in newest-first order. `GET /api/dialogs/history/{id}` SHALL return HTTP 200 with the saved metadata, scenario, target phrase, and ordered dialogue. Unknown UUIDs SHALL return 404 and malformed UUIDs SHALL return 400. Read failures SHALL return non-success status. Reads SHALL NOT invoke AI generation.
+The system SHALL expose `GET /api/dialogs/history` returning HTTP 200 with an array of the authenticated account's retained summaries containing `id`, `createdTime`, and `topic` in newest-first order. `GET /api/dialogs/history/{id}` SHALL return HTTP 200 with the owning account's saved metadata, scenario, target phrase, and ordered dialogue. Unknown or other-account UUIDs SHALL return 404 and malformed UUIDs SHALL return 400. Read failures SHALL return non-success status. Reads SHALL NOT invoke AI generation.
 
 #### Scenario: Empty and populated list
-- **WHEN** history is requested
-- **THEN** an empty database returns `[]` and a populated database returns at most ten ordered summaries
+- **WHEN** an authenticated account requests history
+- **THEN** an account with no history receives `[]` and other accounts' records are excluded; populated account history returns at most ten ordered summaries
 
 #### Scenario: Retrieve by UUID
-- **WHEN** a retained UUID is requested
+- **WHEN** an account requests its own retained UUID
 - **THEN** its original content is returned without generating another conversation
 
 #### Scenario: Missing or malformed record
-- **WHEN** a detail request uses an unknown UUID or a malformed UUID
+- **WHEN** a detail request uses an unknown or other-account UUID, or a malformed UUID
 - **THEN** it returns 404 or 400 respectively without an AI request
 
 #### Scenario: Database read fails
@@ -134,7 +134,7 @@ After valid detail content loads, `dialogue.html` SHALL show Play above dialogue
 - **AND** navigation and any already displayed dialogue text remain available
 
 ### Requirement: Store complete dialogue records in PostgreSQL
-The system SHALL store UUID, UTC completion time, topic, target phrase, normalized scenario, and ordered speaker/text lines in PostgreSQL. History SHALL survive application and container restarts with retained storage, subject to retention rules. It SHALL remain unpartitioned with no history authentication requirement. WAV audio and temporary assembly files SHALL remain restricted to the managed audio cache.
+The system SHALL store owner internal account ID, UUID, UTC completion time, topic, target phrase, normalized scenario, and ordered speaker/text lines in PostgreSQL. History SHALL survive application and container restarts with retained storage, subject to retention rules. History reads SHALL require an authenticated owning account. WAV audio and temporary assembly files SHALL remain restricted to the managed audio cache.
 
 #### Scenario: Save complete content
 - **WHEN** a valid dialogue is saved for a normalized scenario
@@ -143,5 +143,12 @@ The system SHALL store UUID, UTC completion time, topic, target phrase, normaliz
 #### Scenario: Restart preserves history
 - **GIVEN** saved records exist
 - **WHEN** the application shuts down and starts again
-- **THEN** retained history and its UUIDs remain retrievable
+- **THEN** retained history and its UUIDs remain retrievable exclusively by their owning accounts
 - **AND** audio-cache startup cleanup continues under its existing rules independently of database persistence
+
+### Requirement: Keep legacy unowned history inaccessible
+Previously saved history without a known owner SHALL remain unassigned and inaccessible through account-facing lists, detail, or audio endpoints. It SHALL NOT count toward any account's ten-record limit. Migration SHALL preserve accounts and existing unowned rows without assigning them to the first person who signs in; normal age cleanup SHALL continue.
+
+#### Scenario: Existing shared database
+- **WHEN** a registered user signs in after migration
+- **THEN** no legacy unowned dialogue appears in their history or resolves by its UUID and their retention capacity is independent of legacy rows

@@ -1,5 +1,7 @@
 package com.matthung.ecospeak.history;
 
+import static com.matthung.ecospeak.TestUsers.OWNER;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,14 +23,15 @@ class HistoryLifetimeTests {
             UUID id;
             String accountId;
             try (var first = start(database)) {
-                id = first.getBean(HistoryService.class).save("scenario",
+                com.matthung.ecospeak.TestUsers.ensure(first.getBean(org.springframework.jdbc.core.JdbcTemplate.class));
+                id = first.getBean(HistoryService.class).save(OWNER, "scenario",
                         HistoryIntegrationTests.content("durable topic"), Instant.now());
                 accountId = first.getBean(AccountService.class)
                         .register("durable-subject", "test@example.test", "Name", null).getId();
             }
             try (var restarted = start(database)) {
                 var history = restarted.getBean(HistoryService.class);
-                assertTrue(history.find(id).isPresent());
+                assertTrue(history.find(OWNER, id).isPresent());
                 assertEquals(1, history.list().size());
                 assertTrue(restarted.getBean(AppUserRepository.class).findById(accountId).isPresent());
             }

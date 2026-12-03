@@ -1,5 +1,7 @@
 package com.matthung.ecospeak.audio;
 
+import static com.matthung.ecospeak.TestUsers.OWNER;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -51,8 +53,8 @@ class AudioServiceTests {
                                 return ((java.util.function.Supplier<?>) call.getArgument(0)).get();
                             }
                         });
-        when(history.find(any()))
-                .thenAnswer(call -> Optional.ofNullable(records.get(call.getArgument(0))));
+        when(history.find(org.mockito.ArgumentMatchers.eq(OWNER), any()))
+                .thenAnswer(call -> Optional.ofNullable(records.get(call.getArgument(1))));
         when(history.list())
                 .thenAnswer(
                         call -> records.values().stream()
@@ -87,7 +89,7 @@ class AudioServiceTests {
             throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < end) {
-            var state = service.status(id);
+            var state = service.status(OWNER, id);
             if (expected.equals(state.status())) {
                 return state;
             }
@@ -113,7 +115,8 @@ class AudioServiceTests {
         try (var unused = new CloseableService(
                 new AudioService(history(), config, provider, new AudioCache(config)))) {
             var service = unused.service;
-            var mvc = MockMvcBuilders.standaloneSetup(new AudioController(service)).build();
+            var mvc = MockMvcBuilders.standaloneSetup(new AudioController(service))
+                .defaultRequest(get("/").requestAttr(com.matthung.ecospeak.auth.CurrentAccount.REQUEST_ATTRIBUTE, OWNER)).build();
             String base = "/api/dialogs/history/" + id + "/audio";
             mvc.perform(get(base + "/status"))
                     .andExpect(status().isOk())
@@ -138,7 +141,7 @@ class AudioServiceTests {
             assertEquals(1, calls.get());
             assertTrue(Files.size(directory.resolve(id + ".wav")) > 44);
             Files.delete(directory.resolve(id + ".wav"));
-            assertEquals("not_generated", service.status(id).status());
+            assertEquals("not_generated", service.status(OWNER, id).status());
             mvc.perform(post("/api/dialogs/history/invalid/audio"))
                     .andExpect(status().isBadRequest());
             mvc.perform(post("/api/dialogs/history/" + UUID.randomUUID() + "/audio"))
@@ -167,15 +170,15 @@ class AudioServiceTests {
                 new AudioService(history(), config, provider, new AudioCache(config)))) {
             var service = close.service;
             var id = record("A");
-            service.prepare(id);
+            service.prepare(OWNER, id);
             assertEquals("audio_timeout", await(service, id, "failed").code());
-            service.prepare(id);
+            service.prepare(OWNER, id);
             await(service, id, "ready");
             assertEquals(2, calls.get());
             config.setMaxInputCharacters(1);
             assertEquals(
                     422,
-                    assertThrows(AudioFailure.class, () -> service.prepare(record("A"))).status());
+                    assertThrows(AudioFailure.class, () -> service.prepare(OWNER, record("A"))).status());
         }
     }
 
@@ -197,10 +200,11 @@ class AudioServiceTests {
             var service = close.service;
             var first = record("A");
             var second = record("A");
-            service.prepare(first);
+            service.prepare(OWNER, first);
             assertTrue(entered.await(2, TimeUnit.SECONDS));
-            service.prepare(second);
-            var mvc = MockMvcBuilders.standaloneSetup(new AudioController(service)).build();
+            service.prepare(OWNER, second);
+            var mvc = MockMvcBuilders.standaloneSetup(new AudioController(service))
+                .defaultRequest(get("/").requestAttr(com.matthung.ecospeak.auth.CurrentAccount.REQUEST_ATTRIBUTE, OWNER)).build();
             mvc.perform(post("/api/dialogs/history/" + record("A") + "/audio"))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(header().string("Retry-After", "5"));
@@ -209,7 +213,7 @@ class AudioServiceTests {
             release.countDown();
             await(service, second, "ready");
             assertFalse(Files.exists(directory.resolve(first + ".wav")));
-            assertEquals(404, assertThrows(AudioFailure.class, () -> service.read(first)).status());
+            assertEquals(404, assertThrows(AudioFailure.class, () -> service.read(OWNER, first)).status());
         } finally {
             release.countDown();
         }
@@ -228,9 +232,9 @@ class AudioServiceTests {
                         history(), config, (t, v, d, l) -> new byte[] { 1, 2 }, cache))) {
             var service = close.service;
             var id = record("A");
-            assertEquals(503, assertThrows(AudioFailure.class, () -> service.prepare(id)).status());
+            assertEquals(503, assertThrows(AudioFailure.class, () -> service.prepare(OWNER, id)).status());
             service.reconcile();
-            service.prepare(id);
+            service.prepare(OWNER, id);
             await(service, id, "ready");
             assertFalse(Files.exists(directory.resolve(orphan + ".wav")));
             assertTrue(Files.exists(directory.resolve("keep.txt")));

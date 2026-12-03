@@ -1,12 +1,12 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch } from 'vue';
+import { account, authLoading as loading, authError, refreshAccount as refresh, signOutAccount } from './auth';
 
-const account = ref(null);
-const loading = ref(true);
 const signingOut = ref(false);
 const error = ref('');
 const pictureFailed = ref(false);
 const signInFailed = ref(new URLSearchParams(location.search).has('authError'));
+watch(() => account.value?.user?.pictureUrl, () => { pictureFailed.value = false; });
 const registrationFull = new URLSearchParams(location.search).get('authError') === 'registration_full';
 const picture = computed(() => {
     const url = account.value?.user?.pictureUrl;
@@ -17,60 +17,18 @@ const picture = computed(() => {
         return null;
     }
 });
-let requestNumber = 0;
-let disposed = false;
-async function refresh() {
-    const current = ++requestNumber;
-    loading.value = true;
-    try {
-        const response = await fetch('/api/auth/me', { cache: 'no-store' });
-        if (!response.ok) throw new Error();
-        const state = await response.json();
-        if (typeof state.enabled !== 'boolean' || typeof state.authenticated !== 'boolean'
-                || (state.authenticated && (!state.user?.id || !state.user?.displayName))) throw new Error();
-        if (disposed || current !== requestNumber) return;
-        if (account.value?.user?.pictureUrl !== state.user?.pictureUrl) pictureFailed.value = false;
-        account.value = state;
-        error.value = '';
-    } catch {
-        if (!disposed && current === requestNumber) error.value = 'Could not load account status. Please retry.';
-    } finally {
-        if (!disposed && current === requestNumber) loading.value = false;
-    }
-}
 async function signOut() {
     signingOut.value = true;
     error.value = '';
-    ++requestNumber;
     try {
-        const response = await fetch('/api/auth/csrf', { cache: 'no-store' });
-        if (!response.ok) throw new Error();
-        const csrf = await response.json();
-        if (!csrf.headerName || !csrf.token) throw new Error();
-        const logout = await fetch('/api/auth/logout', {
-            method: 'POST', headers: { [csrf.headerName]: csrf.token }
-        });
-        if (logout.status !== 204) throw new Error();
+        await signOutAccount();
         signInFailed.value = false;
-        await refresh();
     } catch {
         error.value = 'Could not sign out. Please retry.';
     } finally {
         signingOut.value = false;
     }
 }
-function focused() {
-    if (!signingOut.value) refresh();
-}
-onMounted(() => {
-    refresh();
-    window.addEventListener('focus', focused);
-});
-onBeforeUnmount(() => {
-    disposed = true;
-    ++requestNumber;
-    window.removeEventListener('focus', focused);
-});
 </script>
 
 <template>
@@ -90,8 +48,8 @@ onBeforeUnmount(() => {
             </div>
             <a v-else class="button" href="/oauth2/authorization/google">Sign in with Google</a>
         </template>
-        <div v-if="error" class="account-error">
-            <p class="error" role="alert">{{ error }}</p>
+        <div v-if="error || authError" class="account-error">
+            <p class="error" role="alert">{{ error || authError }}</p>
             <button v-if="!signingOut" @click="refresh">Retry account status</button>
         </div>
     </div>

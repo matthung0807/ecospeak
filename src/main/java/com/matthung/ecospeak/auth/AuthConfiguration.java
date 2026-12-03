@@ -101,9 +101,15 @@ public class AuthConfiguration {
 
         @Bean
         @Order(2)
-        SecurityFilterChain publicFeatures(HttpSecurity http) throws Exception {
+        SecurityFilterChain publicFeatures(HttpSecurity http, CurrentAccount accounts) throws Exception {
             return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
-                    .csrf(csrf -> csrf.disable())
+                    .addFilterBefore(new LearningAccountFilter(accounts),
+                            org.springframework.security.web.csrf.CsrfFilter.class)
+                    .csrf(csrf -> csrf.requireCsrfProtectionMatcher(request ->
+                            request.getRequestURI().substring(request.getContextPath().length())
+                                    .startsWith("/api/dialogs")
+                                    && !java.util.Set.of("GET", "HEAD", "OPTIONS", "TRACE")
+                                            .contains(request.getMethod())))
                     .requestCache(cache -> cache.disable())
                     .logout(logout -> logout.disable())
                     .build();

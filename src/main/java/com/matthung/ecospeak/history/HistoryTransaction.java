@@ -1,5 +1,6 @@
 package com.matthung.ecospeak.history;
 
+import com.matthung.ecospeak.auth.AppUserRepository;
 import com.matthung.ecospeak.dto.DialogueResponse;
 import com.matthung.ecospeak.repository.DialogueQuotaLockRepository;
 import java.time.Instant;
@@ -14,24 +15,30 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class HistoryTransaction {
     private final HistoryRepository repository;
+    private final AppUserRepository accounts;
     private final DialogueQuotaLockRepository locks;
 
-    public HistoryTransaction(HistoryRepository repository, DialogueQuotaLockRepository locks) {
+    public HistoryTransaction(
+            HistoryRepository repository, DialogueQuotaLockRepository locks,
+            AppUserRepository accounts) {
         this.repository = repository;
         this.locks = locks;
+        this.accounts = accounts;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public List<UUID> save(
+            String owner,
             UUID id,
             Instant time,
             String scenario,
             DialogueResponse response,
             String json,
             Consumer<UUID> beforeCommit) {
-        lock();
-        repository.insert(id, time, scenario, response, json);
-        var removed = repository.trim();
+        accounts.lockAccount(owner).orElseThrow(
+                () -> new IllegalStateException("Account missing"));
+        repository.insert(owner, id, time, scenario, response, json);
+        var removed = repository.trim(owner);
         beforeCommit.accept(id);
         return removed;
     }

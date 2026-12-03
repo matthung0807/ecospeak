@@ -12,6 +12,8 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import com.matthung.ecospeak.auth.CurrentAccount;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -41,9 +43,10 @@ public class DialogueController {
     }
 
     @GetMapping("quota")
-    public ResponseEntity<?> quota() {
+    public ResponseEntity<?> quota(
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) String owner) {
         try {
-            return ResponseEntity.ok().header("Cache-Control", "no-store").body(quota.snapshot());
+            return ResponseEntity.ok().header("Cache-Control", "no-store").body(quota.snapshot(owner));
         } catch (RuntimeException e) {
             return ResponseEntity.status(503).header("Cache-Control", "no-store").build();
         }
@@ -51,6 +54,7 @@ public class DialogueController {
 
     @PostMapping(value = "generate", consumes = "application/json")
     public ResponseEntity<?> generate(
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) String owner,
             @RequestBody DialogueRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         String scenario = request == null ? "" : request.trimmedScenario();
@@ -62,7 +66,7 @@ public class DialogueController {
         }
         QuotaService.Admission admission;
         try {
-            admission = quota.admit(key, scenario);
+            admission = quota.admit(owner, key, scenario);
         } catch (RuntimeException e) {
             return ResponseEntity.status(503).build();
         }
@@ -93,6 +97,7 @@ public class DialogueController {
             var response = dialogueService.generate(scenario);
             DialogueValidation.requireComplete(response);
             UUID id = history.save(
+                    owner,
                     scenario,
                     response,
                     Instant.now(),

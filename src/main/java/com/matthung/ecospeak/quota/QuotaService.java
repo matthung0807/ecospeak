@@ -19,18 +19,24 @@ public class QuotaService {
         this.calendar = calendar;
     }
 
-    public Admission admit(String key, String scenario) {
-        var pendingCleanup = Set.copyOf(cleanup);
-        var result = transaction.admit(key, scenario, pendingCleanup);
+    public Admission admit(String owner, String key, String scenario) {
+        var pendingCleanup = pendingFor(owner);
+        var result = transaction.admit(owner, key, scenario, pendingCleanup);
         cleanup.removeAll(pendingCleanup);
         return result;
     }
 
-    public Snapshot snapshot() {
-        var pendingCleanup = Set.copyOf(cleanup);
-        var result = transaction.snapshot(pendingCleanup);
+    public Snapshot snapshot(String owner) {
+        var pendingCleanup = pendingFor(owner);
+        var result = transaction.snapshot(owner, pendingCleanup);
         cleanup.removeAll(pendingCleanup);
         return result;
+    }
+
+    private Set<Attempt> pendingFor(String owner) {
+        java.util.Objects.requireNonNull(owner, "Owner is required");
+        return cleanup.stream().filter(attempt -> owner.equals(attempt.owner()))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     public void finalizeAttempt(Attempt attempt, UUID historyId, String snapshot) {
@@ -55,7 +61,7 @@ public class QuotaService {
                         / 1000);
     }
 
-    public record Attempt(String id, String token) {
+    public record Attempt(String owner, String id, String token) {
     }
 
     public record Admission(

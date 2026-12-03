@@ -13,7 +13,11 @@ import lombok.Setter;
 @Getter
 @Setter
 public class DialogueGenerationRequestEntity {
-    @Id private String id;
+    @Id
+    private String id;
+
+    @Column(name = "owner_user_id", length = 36)
+    private String ownerUserId;
 
     @Column(name = "idempotency_key")
     private String idempotencyKey;

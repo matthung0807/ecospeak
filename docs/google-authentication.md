@@ -1,12 +1,14 @@
 # Google sign-in: local setup
 
 EcoSpeak registers an account automatically after valid Google OpenID Connect
-sign-in. Existing generation, history, audio, quota and idempotency remain public
-and shared. Signing in does not give a separate allowance or private history.
+sign-in. All learning features require a registered session. Each account has
+independent generation allowance and private history/audio; retries are account-scoped.
+See [current access behavior and migration](registered-user-access.md).
 Implementation verification and owner acceptance are separate; use the
 [manual UAT record](google-authentication-uat.md) for acceptance evidence.
-The owner confirmed all seven scenarios and final acceptance on 2026-12-03
-(Asia/Taipei).
+The owner confirmed the original sign-in scenarios on 2026-12-03 (Asia/Taipei).
+The owner tested and approved the registered-user frontend UI on 2026-12-04;
+see the [frontend acceptance record](registered-user-access.md#frontend-ui-acceptance).
 
 ## Requirements and durable database
 
@@ -175,14 +177,14 @@ database above 10 retains every account and blocks only new registrations.
 New subjects rejected at capacity receive no account or authenticated EcoSpeak
 session. The callback returns `/index.html?authError=registration_full`, with the
 message: “Registration is full. EcoSpeak supports a maximum of 10 registered users.
-Existing users can still sign in.” Anonymous learning features remain available.
+Existing users can still sign in.” Unauthenticated learning features remain locked.
 
 Admission uses a shared PostgreSQL transaction advisory lock (key
 `0x45434F41434354`) around subject lookup, count, and insert. Every application
 account-creation path must use AccountService; direct administrative inserts do
-not participate. The count persists across restart. No schema migration or
-owner-data reset is needed. Deploy all instances together; older versions do not
-participate in locking. Rolling back restores unrestricted new registration.
+not participate. The count persists across restart. The registration cap itself needs no owner-data reset. Registered-user access
+uses the forward-only V3 ownership migration; see the linked migration runbook. Deploy all instances together; older versions do not
+participate in locking. Never roll back to an anonymous build over owned data; use the linked rollback runbook.
 
 Sessions are held in server memory, rotate their ID at login, expire after
 30 minutes of inactivity, and do not survive application restart. Accounts do
@@ -194,8 +196,7 @@ No remember-me, provider logout or revocation is performed.
 `GET /api/auth/me` is no-store JSON with `enabled`, `authenticated`, and `user`.
 The user contains only `id`, `email`, `displayName`, `pictureUrl`; subject and
 provider tokens are never returned. Anonymous `user` is null. The header reloads
-this state on mount and window focus. Account errors can be retried without
-blocking generation/history/audio. Profile images use HTTPS only, no referrer,
+this state on mount and window focus. Account errors can be retried while learning remains locked until identity is confirmed. Profile images use HTTPS only, no referrer,
 and a name-based fallback.
 
 Local logout fetches a session-bound token from `GET /api/auth/csrf` and sends

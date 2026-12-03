@@ -9,6 +9,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import com.matthung.ecospeak.auth.CurrentAccount;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,26 +33,29 @@ public class AudioController {
     }
 
     @PostMapping
-    public ResponseEntity<?> prepare(@PathVariable String id) {
-        var result = audio.prepare(uuid(id));
+    public ResponseEntity<?> prepare(@PathVariable("id") String id,
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) String owner) {
+        var result = audio.prepare(owner, uuid(id));
         return ResponseEntity.status("ready".equals(result.status()) ? 200 : 202)
                 .cacheControl(CacheControl.noStore())
                 .body(result);
     }
 
     @GetMapping("/status")
-    public ResponseEntity<?> status(@PathVariable String id) {
+    public ResponseEntity<?> status(@PathVariable("id") String id,
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) String owner) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(audio.status(uuid(id)));
+                .body(audio.status(owner, uuid(id)));
     }
 
     @GetMapping
-    public ResponseEntity<?> file(@PathVariable String id) {
+    public ResponseEntity<?> file(@PathVariable("id") String id,
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) String owner) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.parseMediaType("audio/wav"))
-                .body(audio.read(uuid(id)));
+                .body(audio.read(owner, uuid(id)));
     }
 
     @ExceptionHandler(AudioFailure.class)

@@ -89,12 +89,12 @@ class OidcFlowTests {
             assertTrue(users.findByGoogleSubject(provider.subject).isEmpty());
             mvc.perform(get("/api/auth/me")).andExpect(jsonPath("$.authenticated").value(false));
 
-            mvc.perform(get("/api/dialogs/history")).andExpect(status().isOk());
-            mvc.perform(get("/api/dialogs/quota")).andExpect(status().isOk());
+            mvc.perform(get("/api/dialogs/history")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/dialogs/quota")).andExpect(status().isUnauthorized());
             mvc.perform(post("/api/dialogs/generate").contentType("application/json").content("{}"))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isUnauthorized());
             mvc.perform(post("/api/dialogs/history/invalid/audio"))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isUnauthorized());
 
             // Reuse the same provider identity as an already registered account.
             var existing = users.findByGoogleSubject("capacity-0").orElseThrow();

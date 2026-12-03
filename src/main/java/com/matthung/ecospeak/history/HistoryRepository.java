@@ -20,9 +20,11 @@ public class HistoryRepository {
     }
 
     public void insert(
-            UUID id, Instant time, String scenario, DialogueResponse response, String json) {
+            String owner, UUID id, Instant time, String scenario,
+            DialogueResponse response, String json) {
         var row = new DialogueHistoryEntity();
         row.setId(id.toString());
+        row.setOwnerUserId(java.util.Objects.requireNonNull(owner));
         row.setCreatedTime(time.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC));
         row.setTopic(response.getTopic());
         row.setTargetPhrase(response.getTargetPhrase());
@@ -31,8 +33,8 @@ public class HistoryRepository {
         repository.saveAndFlush(row);
     }
 
-    public List<UUID> trim() {
-        var rows = repository.findAllByOrderByCreatedTimeDescIdDesc();
+    public List<UUID> trim(String owner) {
+        var rows = repository.findByOwnerUserIdOrderByCreatedTimeDescIdDesc(owner);
         var removed = rows.stream().skip(10).toList();
         repository.deleteAll(removed);
         return removed.stream().map(row -> UUID.fromString(row.getId())).toList();
@@ -46,23 +48,36 @@ public class HistoryRepository {
         return removed.stream().map(row -> UUID.fromString(row.getId())).toList();
     }
 
+    public List<HistorySummary> list(String owner) {
+        return summaries(repository.findByOwnerUserIdOrderByCreatedTimeDescIdDesc(owner));
+    }
+
+    /** Internal cache reconciliation only. Never expose through an account-facing API. */
     public List<HistorySummary> list() {
-        return repository.findAllByOrderByCreatedTimeDescIdDesc().stream()
-                .map(row -> new HistorySummary(
-                        UUID.fromString(row.getId()),
-                        row.getCreatedTime().toInstant(),
-                        row.getTopic()))
+        return summaries(repository.findAllByOrderByCreatedTimeDescIdDesc());
+    }
+
+    private List<HistorySummary> summaries(List<DialogueHistoryEntity> rows) {
+        return rows.stream()
+                .map(value -> new HistorySummary(
+                        UUID.fromString(value.getId()),
+                        value.getCreatedTime().toInstant(),
+                        value.getTopic()))
                 .toList();
     }
 
-    public Optional<StoredDialogue> find(UUID id) {
-        return repository.findById(id.toString()).map(row -> new StoredDialogue(
-                UUID.fromString(row.getId()),
-                row.getCreatedTime().toInstant(),
-                row.getTopic(),
-                row.getTargetPhrase(),
-                row.getScenario(),
-                row.getDialogues()));
+    public Optional<StoredDialogue> find(String owner, UUID id) {
+        return stored(repository.findByIdAndOwnerUserId(id.toString(), owner));
+    }
+
+    private Optional<StoredDialogue> stored(Optional<DialogueHistoryEntity> row) {
+        return row.map(value -> new StoredDialogue(
+                UUID.fromString(value.getId()),
+                value.getCreatedTime().toInstant(),
+                value.getTopic(),
+                value.getTargetPhrase(),
+                value.getScenario(),
+                value.getDialogues()));
     }
 
     public record StoredDialogue(

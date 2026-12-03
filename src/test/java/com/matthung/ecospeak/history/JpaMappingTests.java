@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 class JpaMappingTests {
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired com.matthung.ecospeak.auth.AppUserRepository accounts;
     @Autowired DialogueHistoryJpaRepository history;
 
     @Autowired DialogueGenerationRequestRepository requests;
@@ -30,10 +33,14 @@ class JpaMappingTests {
     @Test
     @Transactional
     void scalarFieldsRoundTrip() {
+        com.matthung.ecospeak.TestUsers.ensure(jdbc);
+        String owner = com.matthung.ecospeak.TestUsers.OWNER;
+        assertTrue(accounts.lockAccount(owner).isPresent());
         String id = UUID.randomUUID().toString();
         OffsetDateTime time = OffsetDateTime.parse("2026-11-20T01:02:03.123456Z");
         var row = new DialogueHistoryEntity();
         row.setId(id);
+        row.setOwnerUserId(owner);
         row.setCreatedTime(time);
         row.setTopic("topic");
         row.setTargetPhrase("phrase");
@@ -43,11 +50,13 @@ class JpaMappingTests {
         history.saveAndFlush(row);
         entityManager.clear();
         var saved = history.findById(id).orElseThrow();
+        assertEquals(owner, saved.getOwnerUserId());
         assertEquals(time, saved.getCreatedTime());
         assertEquals(text, saved.getDialogues());
 
         var request = new DialogueGenerationRequestEntity();
         request.setId(UUID.randomUUID().toString());
+        request.setOwnerUserId(owner);
         request.setScenario("scenario");
         request.setReservedAt(time);
         request.setDailyPeriodStart(time);
@@ -57,6 +66,7 @@ class JpaMappingTests {
         requests.saveAndFlush(request);
         entityManager.clear();
         var savedRequest = requests.findById(request.getId()).orElseThrow();
+        assertEquals(owner, savedRequest.getOwnerUserId());
         assertEquals(time, savedRequest.getReservedAt());
         assertNull(savedRequest.getIdempotencyKey());
         assertNull(savedRequest.getResponseSnapshot());

@@ -10,28 +10,34 @@ import org.springframework.data.repository.query.Param;
 
 public interface DialogueGenerationRequestRepository
         extends JpaRepository<DialogueGenerationRequestEntity, String> {
-    Optional<DialogueGenerationRequestEntity> findByIdempotencyKey(String key);
+    Optional<DialogueGenerationRequestEntity> findByOwnerUserIdAndIdempotencyKey(
+            String ownerUserId, String key);
 
-    long countByDailyPeriodStartAndState(OffsetDateTime start, String state);
+    long countByOwnerUserIdAndDailyPeriodStartAndState(
+            String ownerUserId, OffsetDateTime start, String state);
 
-    long countByWeeklyPeriodStartAndState(OffsetDateTime start, String state);
+    long countByOwnerUserIdAndWeeklyPeriodStartAndState(
+            String ownerUserId, OffsetDateTime start, String state);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value =
                     "UPDATE dialogue_generation_request SET state='failed' "
-                            + "WHERE id=:id AND attempt_token=:token AND state='reserved'",
+                            + "WHERE owner_user_id=:owner AND id=:id"
+                            + " AND attempt_token=:token AND state='reserved'",
             nativeQuery = true)
-    int release(@Param("id") String id, @Param("token") String token);
+    int release(@Param("owner") String owner, @Param("id") String id, @Param("token") String token);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value =
                     "UPDATE dialogue_generation_request SET state='succeeded',"
-                        + " history_id=:historyId, response_snapshot=:snapshot WHERE id=:id AND"
+                        + " history_id=:historyId, response_snapshot=:snapshot"
+                            + " WHERE owner_user_id=:owner AND id=:id AND"
                         + " attempt_token=:token AND state='reserved'",
             nativeQuery = true)
     int finalizeAttempt(
+            @Param("owner") String owner,
             @Param("id") String id,
             @Param("token") String token,
             @Param("historyId") String historyId,

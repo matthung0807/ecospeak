@@ -1,5 +1,11 @@
 # Dialogue audio
 
+All audio APIs require the authenticated owner of the saved dialogue. Anonymous
+requests return 401; other-account or legacy unowned UUIDs return 404 before cache
+or job inspection. Preparation/retry POSTs require CSRF tokens from `/api/auth/csrf`.
+Audio remains available to its owner after dialogue quota exhaustion and does not
+consume generation allowance. See [registered-user access](registered-user-access.md).
+
 The practice page automatically requests audio after a valid dialogue is saved and displayed. Text appears first. Play stays disabled until ready and never generates audio or autoplays. Retry audio is a separate action. Detail pages read status on load; missing or failed audio requires Retry audio.
 
 ## Provider
@@ -55,7 +61,9 @@ Malformed UUID: 400 (`invalid_uuid`); expired record: 404 (`dialogue_not_found`)
 
 ## Lifetime
 
-History remains in-memory H2 with at most ten records. Completed files are `data/audio/<uuid>.wav`; UUID temporary files are not served. Eviction cancels work and deletes audio after database commit. Rollback preserves existing audio. Failed deletions are retried by reconciliation every 30 seconds; endpoints still reject expired records. Startup cleans managed files from prior history lifetimes while leaving unrelated files alone. The managed directory and its ancestors must not be symlinks. Cleanup failure temporarily disables preparation, but not text generation. Restart does not restore history or audio access.
+History persists in PostgreSQL with at most ten records per account and hourly
+cleanup after seven elapsed days. Completed files are `data/audio/<uuid>.wav`; UUID temporary files are not served. Eviction cancels work and deletes audio after database commit. Rollback preserves existing audio. Failed deletions are retried by reconciliation every 30 seconds; endpoints still reject expired records. Startup cleans managed files from prior history lifetimes while leaving unrelated files alone. The managed directory and its ancestors must not be symlinks. Cleanup failure temporarily disables preparation, but not text generation. Restart preserves retained database history; cache reconciliation removes only
+orphaned managed files, and any retained dialogue can prepare missing audio again.
 
 ## Manual acceptance (user-owned)
 
@@ -77,4 +85,4 @@ mvn '-Dtest=LiveAudioApiTests' test
 Remove-Item Env:ECOSPEAK_LIVE_AUDIO
 ```
 
-This makes paid requests for two short turns, using a stub for text generation and the real audio provider. It starts a temporary local HTTP server, prepares audio by UUID, polls ready, checks PCM/WAV metadata and nonempty data, retrieves identical bytes over HTTP, and confirms cache reuse. It never plays audio. Files go under the isolated `target/live-audio-check` cache rather than touching an application's normal cache; its history disappears at test shutdown. Safe metadata is written to ignored `test-evidence/audio-api-check.txt`.
+This makes paid requests for two short turns, using a stub for text generation and the real audio provider. A test-only persisted account and mock OIDC identity exercise the real security filters through MockMvc, with CSRF on preparation. The test polls ready, checks WAV metadata and nonempty bytes, and never plays audio. Files go under the isolated `target/live-audio-check` cache and the dedicated test database schema is removed at shutdown. Set the documented `TEST_DB_*` variables before running; real Google credentials are not required.

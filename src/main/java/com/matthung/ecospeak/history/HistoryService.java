@@ -26,16 +26,18 @@ public class HistoryService {
         this.transaction = transaction;
     }
 
-    public UUID save(String scenario, DialogueResponse response, Instant time) {
-        return save(scenario, response, time, id -> {
+    public UUID save(String owner, String scenario, DialogueResponse response, Instant time) {
+        return save(owner, scenario, response, time, id -> {
         });
     }
 
     public UUID save(
+            String owner,
             String scenario,
             DialogueResponse response,
             Instant time,
             java.util.function.Consumer<UUID> beforeCommit) {
+        java.util.Objects.requireNonNull(owner, "Owner is required");
         DialogueValidation.requireComplete(response);
         String json = mapper.writeValueAsString(response.getDialogue());
         UUID id = UUID.randomUUID();
@@ -43,7 +45,7 @@ public class HistoryService {
         // returns.
         synchronized (writerLock) {
             List<UUID> evicted =
-                    transaction.save(id, time, scenario, response, json, beforeCommit);
+                    transaction.save(owner, id, time, scenario, response, json, beforeCommit);
             // Commit has succeeded. Cache cleanup must never change the outcome of a text
             // save.
             notifyEvictions(evicted);
@@ -71,6 +73,11 @@ public class HistoryService {
         }
     }
 
+    public List<HistorySummary> list(String owner) {
+        return repository.list(java.util.Objects.requireNonNull(owner));
+    }
+
+    /** Internal cache reconciliation only. */
     public List<HistorySummary> list() {
         return repository.list();
     }
@@ -91,9 +98,9 @@ public class HistoryService {
         }
     }
 
-    public Optional<HistoryDetail> find(UUID id) {
+    public Optional<HistoryDetail> find(String owner, UUID id) {
         return repository
-                .find(id)
+                .find(java.util.Objects.requireNonNull(owner), id)
                 .map(
                         stored -> {
                             List<DialogueLine> lines = mapper.readValue(

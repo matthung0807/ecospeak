@@ -30,7 +30,7 @@ class AccountMigrationTests {
                     + " 'attempt', 'succeeded', 'history', '{}')");
             var flyway = Flyway.configure().dataSource(new SingleConnectionDataSource(connection, true))
                     .defaultSchema(schema).schemas(schema).load();
-            assertEquals(1, flyway.migrate().migrationsExecuted);
+            assertEquals(2, flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
             try (var rows = sql.executeQuery("SELECT h.topic, r.response_snapshot, l.id"
                     + " FROM dialogue_history h, dialogue_generation_request r, dialogue_quota_lock l")) {

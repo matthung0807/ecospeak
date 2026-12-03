@@ -1,5 +1,10 @@
 # EcoSpeak
 
+Learning features require Google sign-in with a persisted EcoSpeak account. Each
+account has independent generation quota and private history/audio. Configure
+[Google authentication](docs/google-authentication.md) before using the app;
+without credentials the app starts as a locked shell.
+
 ## Local PostgreSQL
 
 Install Docker Engine/Desktop with Docker Compose v2 and Java 21. Start the
@@ -64,7 +69,7 @@ Dialogue playback is described in [Dialogue audio](docs/dialogue-audio.md), incl
 
 ## Using the practice page
 
-1. Open the home page and enter a scenario, such as `Ordering coffee`.
+1. Sign in with Google, then enter a scenario, such as `Ordering coffee`.
 2. Click **Generate Dialogue**. Empty or whitespace-only input shows
    `Please enter a scenario.` without sending a request.
 3. Read the returned topic, target phrase, and A/B dialogue on the same page.
@@ -83,10 +88,13 @@ learning effectiveness.
 Run with Java 21 and `OPENAI_API_KEY` set: `./mvnw spring-boot:run`.
 The default URL is `http://localhost:8080`; `PORT` can override the port.
 
-`POST /api/dialogs/generate` accepts a JSON object with a required string `scenario`:
+`POST /api/dialogs/generate` requires an authenticated registered session and a
+CSRF token from `/api/auth/csrf`. Set the following variables to your own session
+cookie file and the returned token/header name. It accepts a required string `scenario`:
 
 ```sh
-curl -X POST http://localhost:8080/api/dialogs/generate \
+curl -b "$ECOSPEAK_COOKIE_FILE" -X POST http://localhost:8080/api/dialogs/generate \
+  -H "$CSRF_HEADER: $CSRF_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"scenario":"Ordering coffee"}'
 ```
@@ -95,7 +103,8 @@ A successful response is HTTP 200 with `topic`, `targetPhrase`, and a `dialogue`
 array of `{ "speaker": "A", "text": "..." }` entries. The backend includes the
 scenario in its structured AI generation request. The AI selects the target phrase.
 
-Missing bodies and missing, null, empty, or whitespace-only scenarios return
+Unauthenticated learning requests return HTTP 401. For authenticated requests,
+missing bodies and missing, null, empty, or whitespace-only scenarios return
 HTTP 400 before AI generation. Surrounding whitespace is removed using JavaScript
 `trim()` semantics; internal whitespace is preserved. The former input-free
 `GET /api/dialogs/generate` contract is retired and returns HTTP 405.
@@ -114,14 +123,14 @@ to read that saved dialogue on `dialogue.html?id=<uuid>`. **Go back** returns to
 the preceding page in this flow; **Home** returns to `index.html`. Generating a
 dialogue still displays it on the home page.
 
-Only the newest **10** successfully saved records are retained. Saving another
+Only each registered account's newest **10** successfully saved records are retained. Saving another
 record atomically deletes older records. Records are ordered by UTC generation
 completion time descending, then canonical UUID string descending for timestamp
 ties. Repeated topics are separate records identified by UUID.
 
 All profiles store history in PostgreSQL across application and container
 restarts with retained storage, subject to seven elapsed days and the ten-record
-limit. There is no pagination or history authentication.
+limit per account. History requires its authenticated owner; there is no pagination.
 
 Generation responses keep `topic`, `targetPhrase`, and `dialogue`, and add:
 
@@ -129,24 +138,23 @@ Generation responses keep `topic`, `targetPhrase`, and `dialogue`, and add:
 { "historySaved": true, "historyId": "06490fe2-1fe2-43a4-b14f-8f9f547a23a4" }
 ```
 
-If storage fails after generation, HTTP 200 still contains the generated content
-with `historySaved: false` and `historyId: null`. The home page displays the content
-and warns `Dialogue generated, but could not be saved to history.`.
+If storage or usage finalization fails after generation, the transaction rolls back
+and the request fails without unsaved generated content; the reservation is released.
 
-Read APIs (neither calls the AI provider):
+Read APIs (neither calls the AI provider; supply your own authenticated session cookie):
 
 ```sh
-curl http://localhost:8080/api/dialogs/history
-curl http://localhost:8080/api/dialogs/history/06490fe2-1fe2-43a4-b14f-8f9f547a23a4
+curl -b "$ECOSPEAK_COOKIE_FILE" http://localhost:8080/api/dialogs/history
+curl -b "$ECOSPEAK_COOKIE_FILE" http://localhost:8080/api/dialogs/history/06490fe2-1fe2-43a4-b14f-8f9f547a23a4
 ```
 
 The list returns `[{"id":"...","createdTime":"...Z","topic":"..."}]`, or `[]`
 when empty. Details return `id`, `createdTime`, `topic`, `targetPhrase`, `scenario`,
-and ordered `dialogue` entries. Unknown or expired UUIDs return 404, malformed
+and ordered `dialogue` entries. Unknown, expired, or other-account UUIDs return 404, malformed
 UUIDs return 400, and storage failures return 5xx. Reads use `Cache-Control: no-store`.
 
-Dialogue lines are stored as ordered JSON in a SQL TEXT column. A database row
-lock coordinates history writes, eviction and cleanup across application instances.
+Dialogue lines are stored as ordered JSON in a SQL TEXT column. Account row locks coordinate per-account writes and retention across application
+instances; scheduled cleanup retains its maintenance lock.
 
 ## Database profiles
 
@@ -420,8 +428,8 @@ MVP v1.1 暫不設定 D7 留存率等量化目標。
 以上事項可依課程進度、技術可行性及使用者測試結果逐步確認。
 # Dialogue generation quota configuration
 
-The generation quota defaults to two dialogues per calendar day and ten per
-calendar week in `Asia/Taipei`. Configure `ecospeak.quota.daily-limit`,
+Each registered account's generation quota defaults to two dialogues per calendar day
+and ten per calendar week in `Asia/Taipei`. Configure `ecospeak.quota.daily-limit`,
 `ecospeak.quota.weekly-limit`, and `ecospeak.quota.timezone` using Spring Boot
 configuration. Limits must be positive and the timezone must be a valid Java
 time zone ID. Days reset at local midnight and weeks at Monday midnight.
@@ -435,7 +443,7 @@ removes all of this development state.
 `limit`, `used`, `reserved`, `remaining`, and `resetsAt` values, plus
 `nextAvailableAt` and `exhaustedPeriods`. Quota responses use `Cache-Control:
 no-store`. Generation can include an `Idempotency-Key` header (1–128 nonblank
-characters) to recover a result without consuming another allowance. A pending
+characters, scoped to the current account) to recover a result without consuming another allowance. A pending
 duplicate returns 409 `generation_in_progress` with `Retry-After`; a key used
 for another scenario returns 409 `idempotency_conflict`. Exhaustion returns
 429 `dialogue_quota_exceeded`, the quota snapshot, and `Retry-After` seconds.
@@ -444,12 +452,13 @@ history: a save failure returns an error instead of unsaved generated content.
 
 ## Google registration and sign-in
 
-Google-only sign-in is optional and disabled by default. See
+Google-only sign-in is required for all learning features. Authentication is disabled
+by default, which serves only a locked shell until credentials are configured. See
 [Google setup, durable local database and verification SQL](docs/google-authentication.md)
 and the [owner-run UAT checklist and sign-off](docs/google-authentication-uat.md).
 Enabled sign-in uses the `local-auth` PostgreSQL profile. Google provider
-credentials remain environment-only; database defaults match local Compose. Accounts persist; sessions end on restart. Existing features and
-shared quota/history remain public. Final acceptance requires the owner's real
+credentials remain environment-only; database defaults match local Compose. Accounts persist; sessions end on restart. Learning APIs require a persisted authenticated account. Quota and retries are
+account-scoped; history and audio are private to their owner. Final acceptance requires the owner's real
 Google UAT and explicit confirmation.
 
 On macOS, use `./mvnw clean package -DargLine=-Djava.io.tmpdir=/private/tmp`
@@ -457,3 +466,9 @@ so the audio regression tests use a physical temporary path instead of a symlink
 
 Google registration local UAT and final acceptance were confirmed by the product
 owner on 2026-12-03; see the [acceptance record](docs/google-authentication-uat.md).
+
+
+See [registered-user access, migration, backend tests, and owner UI checklist](docs/registered-user-access.md)
+for the current access model. Historical sign-in acceptance does not accept this
+new registered-user access change. The owner tested and approved its frontend UI
+on 2026-12-04; see the linked frontend acceptance record.

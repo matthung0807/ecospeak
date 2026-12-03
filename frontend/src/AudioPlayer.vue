@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onBeforeUnmount } from 'vue';
+import { featureFetch, authenticated, refreshAccount } from './auth';
 const speed = ref('1'), label = ref('Play'), disabled = ref(true), retry = ref(false), message = ref('');
 let generation = 0, current = null, media = null, timer = null, controller = null;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,7 +30,7 @@ async function request(token, prepare) {
   const timeout = setTimeout(() => active.abort(), 15000);
   const base = `/api/dialogs/history/${current}/audio`;
   try {
-    const response = await fetch(prepare ? base : base + '/status', { method: prepare ? 'POST' : 'GET', cache: 'no-store', signal: active.signal });
+    const response = await featureFetch(prepare ? base : base + '/status', { method: prepare ? 'POST' : 'GET', cache: 'no-store', signal: active.signal });
     if (token !== generation) return;
     if (response.status === 404) { unavailable(token, true); return; }
     if (!response.ok) throw new Error('Audio request failed');
@@ -43,7 +44,8 @@ async function request(token, prepare) {
   finally { clearTimeout(timeout); }
 }
 async function play() {
-  if (disabled.value || !media) return;
+  await refreshAccount();
+  if (!authenticated.value || disabled.value || !media) return;
   const token = generation, audio = media;
   if (!audio.paused) { audio.pause(); return; }
   if (audio.ended) audio.currentTime = 0;
@@ -60,7 +62,8 @@ function set(id, prepareNow) {
 function changeSpeed() { if (media) media.playbackRate = Number(speed.value); }
 window.addEventListener('pagehide', stop);
 onBeforeUnmount(() => { window.removeEventListener('pagehide', stop); stop(); });
-defineExpose({ set });
+function clear() { stop(); current = null; message.value = ''; }
+defineExpose({ set, clear });
 </script>
 
 <template>
