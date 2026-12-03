@@ -12,7 +12,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,8 +20,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest
 @ActiveProfiles("prod")
-@EnabledIfEnvironmentVariable(named = "DB_URL", matches = "jdbc:postgresql:.*")
-@EnabledIfEnvironmentVariable(named = "RUN_POSTGRES_TESTS", matches = "true")
 class PostgresqlTransactionIntegrationTests {
     @Autowired
     HistoryTransaction history;

@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 
 @Configuration(proxyBeanMethods = false)
-@Profile({"prod", "local-auth"})
+@Profile("prod")
 public class ProductionDatabaseConfiguration {
     @Bean
     static BeanFactoryPostProcessor requireProductionDatabaseSettings(Environment environment) {

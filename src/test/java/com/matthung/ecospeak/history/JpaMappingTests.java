@@ -17,7 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:jpa-mapping;DB_CLOSE_DELAY=0")
+@SpringBootTest
 class JpaMappingTests {
     @Autowired DialogueHistoryJpaRepository history;
 

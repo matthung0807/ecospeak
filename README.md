@@ -1,5 +1,50 @@
 # EcoSpeak
 
+## Local PostgreSQL
+
+Install Docker Engine/Desktop with Docker Compose v2 and Java 21. Start the
+database before starting the application:
+
+```sh
+docker compose up -d --wait postgres
+docker compose ps
+```
+
+The default `local` and optional `local-auth` profiles use
+`jdbc:postgresql://localhost:5432/ecospeak`, user `ecospeak`, password
+`ecospeak-local-only`. These credentials are for development only. Override the
+application connection with `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+For a port conflict, use `LOCAL_DB_PORT=55435 docker compose up -d --wait postgres`
+and `DB_URL=jdbc:postgresql://localhost:55435/ecospeak` when starting the app.
+Keep the same port override for later Compose commands. `LOCAL_DB_PASSWORD`
+changes the initial database password; also set application `DB_PASSWORD`.
+PostgreSQL initializes credentials only on an empty volume: changing environment
+variables does not change existing database users or passwords.
+
+```sh
+docker compose stop postgres
+docker compose up -d --wait postgres
+```
+
+Stop/start and container recreation preserve the named `postgres-data` volume.
+The following reset is **destructive**: it deletes all local history, accounts,
+quota usage, active reservations, and idempotency records. Back up needed data
+first. Never use it as a routine shutdown or rollback command.
+
+```sh
+docker compose --profile test down --volumes
+docker compose up -d --wait postgres
+```
+
+The `test` profile has a separate `postgres-test` database in disposable tmpfs;
+it never mounts the development volume. Start it with
+`docker compose --profile test up -d --wait postgres-test`. Its default loopback
+port is 55432; use `TEST_DB_PORT=55434` if occupied. Configure test processes with
+`TEST_DB_URL=jdbc:postgresql://localhost:55434/ecospeak_test`,
+`TEST_DB_USERNAME=ecospeak_test`, and `TEST_DB_PASSWORD=ecospeak-test-only`
+(adjust the URL to the chosen port). Recreating the test container discards its
+data without changing development data.
+
 ## Vue frontend development and build
 
 The frontend uses Vue 3 and Vite. Java 21, Maven, and Node.js 24 are required for local development. Maven downloads its own pinned Node runtime and installs locked npm dependencies for its build. From the project root, run `mvn clean package`, then `java -jar target/ecospeak-0.0.1-SNAPSHOT.jar`. Set `OPENAI_API_KEY` for real generation. The packaged application serves all frontend assets and APIs on port 8080.
@@ -67,9 +112,9 @@ record atomically deletes older records. Records are ordered by UTC generation
 completion time descending, then canonical UUID string descending for timestamp
 ties. Repeated topics are separate records identified by UUID.
 
-The default `local` profile uses in-memory H2, so history disappears on shutdown.
-The `prod` profile stores history in PostgreSQL across restarts, subject to the
-same retention and cleanup rules. There is no pagination or authentication.
+All profiles store history in PostgreSQL across application and container
+restarts with retained storage, subject to seven elapsed days and the ten-record
+limit. There is no pagination or history authentication.
 
 Generation responses keep `topic`, `targetPhrase`, and `dialogue`, and add:
 
@@ -98,7 +143,9 @@ lock coordinates history writes, eviction and cleanup across application instanc
 
 ## Database profiles
 
-The default `local` profile needs no database setup. For production, provision an
+Start Compose PostgreSQL for the default `local` profile as described above.
+`local-auth` uses the same connection defaults and accepts the same overrides.
+For production, provision an
 empty PostgreSQL database and set `SPRING_PROFILES_ACTIVE=prod`, `DB_URL` (a JDBC
 URL such as `jdbc:postgresql://localhost:5432/ecospeak`), `DB_USERNAME`, and
 `DB_PASSWORD` in the environment before starting the application. Keep credentials
@@ -110,36 +157,44 @@ The production pool permits zero idle connections and has a maximum of five.
 Scheduled history cleanup runs hourly and can wake the database, and external
 poolers may retain sessions. Idle scale-to-zero is therefore not guaranteed.
 Reserved quota records survive a crash and do not expire automatically. The audio
-cache remains process-local: retained text can outlive its audio. Existing frontend
-wording may still say that history disappears at shutdown.
+cache remains process-local: retained text can outlive its audio. Database
+persistence does not change audio startup cleanup or retention. Accounts persist,
+while browser login sessions end on application restart.
 
 To roll back, retain the PostgreSQL database and its backups and run the previous
 application with its local H2 configuration. The previous version cannot read the
 PostgreSQL data; there is no automatic reverse migration or import back into H2.
 
-PostgreSQL integration tests require a disposable PostgreSQL database and Java 21.
-They delete history and quota rows in the configured database. Set `DB_URL`,
-`DB_USERNAME`, `DB_PASSWORD`, and `RUN_POSTGRES_TESTS=true`, then run
-`mvn -Dtest=PostgresqlHistoryIntegrationTests,PostgresqlQuotaIntegrationTests,PostgresqlTransactionIntegrationTests,PostgresqlRestartIntegrationTests,PostgresqlMigrationIntegrationTests test`
-(quote the `-Dtest=...` argument in PowerShell). The optional idle pool test also
-requires `RUN_POSTGRES_IDLE_TEST=true` and takes over one minute.
-
-For example, with Docker installed, a disposable local test database can be started
-with `docker run -d --name ecospeak-postgres-test -e POSTGRES_USER=ecospeak -e POSTGRES_PASSWORD=ecospeak-test-only -e POSTGRES_DB=ecospeak -p 127.0.0.1:55432:5432 postgres:17`.
-Use `jdbc:postgresql://localhost:55432/ecospeak`, username `ecospeak`, and the
-example password above only for this local test database. Production credentials
-must be supplied separately.
-
-Run tests using Java 21 with `mvn test` (or the wrapper if configured locally).
-For browser verification without an API key or paid AI calls, a test-only provider
-stub is available:
+Database-backed tests require the disposable Compose PostgreSQL service. They fail
+with prerequisite instructions when `TEST_DB_*` is missing; required database
+coverage is never silently skipped. Tests allocate unique schemas, drop only
+schemas they own, and reject URLs whose database name does not end in `_test`.
+Never point tests at development or production storage. Pure unit tests can run
+independently, for example `./mvnw -Dtest=QuotaCalendarTests test`.
 
 ```sh
-mvn spring-boot:test-run -Dspring-boot.run.main-class=com.matthung.ecospeak.BrowserTestApplication -Dspring-boot.run.arguments=--server.port=8081
+TEST_DB_PORT=55434 docker compose --profile test up -d --wait postgres-test
+export TEST_DB_URL=jdbc:postgresql://localhost:55434/ecospeak_test
+export TEST_DB_USERNAME=ecospeak_test
+export TEST_DB_PASSWORD=ecospeak-test-only
+./mvnw clean package -DargLine=-Djava.io.tmpdir=/private/tmp
 ```
 
-This starts the real HTTP and H2 backend on port 8081; the stub uses the scenario
-as the topic and returns a fixed conversation. It is excluded from production builds.
+Adjust 55434 to a free port when needed. The optional idle pool test requires
+`RUN_POSTGRES_IDLE_TEST=true` and takes over one minute. Paid audio/provider tests
+retain their explicit opt-ins; ordinary tests mock provider access and need no real
+API key. The macOS temporary path avoids symlinks in audio tests.
+
+For browser verification without paid AI calls, use the same exported `TEST_DB_*`
+settings and run:
+
+```sh
+./mvnw spring-boot:test-run -Dspring-boot.run.main-class=com.matthung.ecospeak.BrowserTestApplication -Dspring-boot.run.arguments=--server.port=8081
+```
+
+This starts the real HTTP and PostgreSQL backend on port 8081 with an isolated
+owned schema; the stub uses the scenario as topic and returns a fixed conversation.
+Closing the fixture drops its own schema. It is excluded from production builds.
 
 ## Earlier PRD
 
@@ -363,8 +418,11 @@ calendar week in `Asia/Taipei`. Configure `ecospeak.quota.daily-limit`,
 `ecospeak.quota.weekly-limit`, and `ecospeak.quota.timezone` using Spring Boot
 configuration. Limits must be positive and the timezone must be a valid Java
 time zone ID. Days reset at local midnight and weeks at Monday midnight.
-Local H2 history and quota state clear on restart; production PostgreSQL retains
-completed usage, active reservations, and idempotency records across restarts.
+Local and production PostgreSQL retain completed usage, active reservations,
+and idempotency records across restarts. Restarting does not restore allowance;
+history cleanup also does not restore quota or remove replay records. Reservations
+do not expire automatically. Only the documented explicit local storage reset
+removes all of this development state.
 
 `GET /api/dialogs/quota` returns the configured timezone and daily and weekly
 `limit`, `used`, `reserved`, `remaining`, and `resetsAt` values, plus
@@ -382,8 +440,8 @@ history: a save failure returns an error instead of unsaved generated content.
 Google-only sign-in is optional and disabled by default. See
 [Google setup, durable local database and verification SQL](docs/google-authentication.md)
 and the [owner-run UAT checklist and sign-off](docs/google-authentication-uat.md).
-Enabled sign-in uses the `local-auth` PostgreSQL profile and environment-only
-credentials. Accounts persist; sessions end on restart. Existing features and
+Enabled sign-in uses the `local-auth` PostgreSQL profile. Google provider
+credentials remain environment-only; database defaults match local Compose. Accounts persist; sessions end on restart. Existing features and
 shared quota/history remain public. Final acceptance requires the owner's real
 Google UAT and explicit confirmation.
 

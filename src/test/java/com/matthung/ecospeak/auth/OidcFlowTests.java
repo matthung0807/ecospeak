@@ -33,7 +33,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,7 +50,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {"spring.profiles.active=local-auth", "ecospeak.auth.enabled=true",
         "GOOGLE_CLIENT_ID=test-client", "GOOGLE_CLIENT_SECRET=test-secret", "openai.api-key=test"})
-@EnabledIfEnvironmentVariable(named = "DB_URL", matches = "jdbc:postgresql:.*")
 class OidcFlowTests {
     @Autowired
     WebApplicationContext context;

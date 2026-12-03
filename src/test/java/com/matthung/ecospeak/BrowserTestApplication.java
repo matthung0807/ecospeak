@@ -11,21 +11,41 @@ import java.util.List;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.boot.test.util.TestPropertyValues;
 
 /**
  * Test-only launcher: real HTTP/storage/static pages with a deterministic
  * provider stub.
  */
 public class BrowserTestApplication {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        var database = new TestDatabase();
         var application = new SpringApplication(EcospeakApplication.class, StubProvider.class, BrowserAuthFixtures.class);
+        application.addInitializers(context -> {
+            var factory = (DefaultListableBeanFactory) context.getBeanFactory();
+            factory.registerSingleton("ownedTestDatabase", database);
+            factory.registerDisposableBean("ownedTestDatabase", database::close);
+            TestPropertyValues.of(java.util.Map.of(
+                    "spring.datasource.url", database.url(),
+                    "spring.datasource.username", database.username(),
+                    "spring.datasource.password", database.password(),
+                    "DB_URL", database.url(), "DB_USERNAME", database.username(),
+                    "DB_PASSWORD", database.password(), "openai.api-key", "test"))
+                    .applyTo(context);
+        });
         application.setDefaultProperties(
                 java.util.Map.of(
                         "spring.main.allow-bean-definition-overriding",
                         "true",
                         "server.port",
                         "8081"));
-        application.run(args);
+        try {
+            application.run(args);
+        } catch (Exception failure) {
+            database.close();
+            throw failure;
+        }
     }
 
     @TestConfiguration(proxyBeanMethods = false)

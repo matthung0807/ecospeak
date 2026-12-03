@@ -36,7 +36,6 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-            "spring.datasource.url=jdbc:h2:mem:live-audio-check;DB_CLOSE_DELAY=0;TRACE_LEVEL_FILE=0",
             "ecospeak.audio.directory=target/live-audio-check"
         })
 @DirtiesContext

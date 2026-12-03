@@ -4,8 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.sql.DriverManager;
-import java.util.UUID;
+import com.matthung.ecospeak.TestDatabase;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
@@ -13,8 +12,7 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 class QuotaSchemaTests {
     @Test
     void ledgerIsIndependentAndFreshDatabaseIsEmpty() throws Exception {
-        String url = "jdbc:h2:mem:" + UUID.randomUUID();
-        try (var connection = DriverManager.getConnection(url, "sa", "")) {
+        try (var database = new TestDatabase(); var connection = database.schemaConnection()) {
             ScriptUtils.executeSqlScript(
                     connection, new ClassPathResource("db/migration/V1__initial_schema.sql"));
             try (var sql = connection.createStatement()) {
@@ -43,7 +41,7 @@ class QuotaSchemaTests {
                 }
             }
         }
-        try (var connection = DriverManager.getConnection(url, "sa", "")) {
+        try (var database = new TestDatabase(); var connection = database.schemaConnection()) {
             ScriptUtils.executeSqlScript(
                     connection, new ClassPathResource("db/migration/V1__initial_schema.sql"));
             try (var sql = connection.createStatement();

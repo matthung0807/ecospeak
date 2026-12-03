@@ -28,7 +28,7 @@ class AuthConfigurationTests {
     void enabledRejectsVolatileDatabaseAndAcceptsPostgresConfiguration() {
         var enabled = runner.withPropertyValues("ecospeak.auth.enabled=true",
                 "GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test");
-        enabled.withPropertyValues("spring.datasource.url=jdbc:h2:mem:volatile")
+        enabled.withPropertyValues("spring.datasource.url=jdbc:unsupported:volatile")
                 .run(context -> assertThat(context.getStartupFailure())
                         .hasMessageContaining("Authentication requires durable PostgreSQL"));
         enabled.withPropertyValues("spring.datasource.url=jdbc:postgresql://localhost/test")

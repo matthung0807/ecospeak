@@ -14,7 +14,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.env.Environment;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.datasource.url=jdbc:h2:mem:cookie;DB_CLOSE_DELAY=0")
+        properties = "openai.api-key=test")
 class SessionCookieTests {
     @LocalServerPort
     int port;

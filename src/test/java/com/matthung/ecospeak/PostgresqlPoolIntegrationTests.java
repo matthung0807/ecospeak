@@ -16,7 +16,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest
 @ActiveProfiles("prod")
-@EnabledIfEnvironmentVariable(named = "DB_URL", matches = "jdbc:postgresql:.*")
 @EnabledIfEnvironmentVariable(named = "RUN_POSTGRES_IDLE_TEST", matches = "true")
 class PostgresqlPoolIntegrationTests {
     @MockitoBean

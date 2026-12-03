@@ -24,7 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:quota-integration;DB_CLOSE_DELAY=0")
+@SpringBootTest
 class QuotaIntegrationTests {
     @Autowired
     QuotaService quota;

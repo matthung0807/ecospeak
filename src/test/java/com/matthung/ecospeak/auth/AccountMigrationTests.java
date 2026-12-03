@@ -5,44 +5,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
+import com.matthung.ecospeak.TestDatabase;
 import java.sql.SQLException;
-import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 class AccountMigrationTests {
     @Test
-    void h2UpgradePreservesExistingDataAndConstrainsSubject() throws Exception {
-        String url = "jdbc:h2:mem:" + UUID.randomUUID();
-        try (var connection = DriverManager.getConnection(url, "sa", "")) {
-            verifyUpgrade(connection, url, "sa", "", "PUBLIC");
-        }
-    }
-
-    @Test
-    @EnabledIfEnvironmentVariable(named = "DB_URL", matches = "jdbc:postgresql:.*")
     void postgresqlUpgradePreservesExistingDataAndConstrainsSubject() throws Exception {
-        String schema = "account_migration_" + UUID.randomUUID().toString().replace("-", "");
-        String url = System.getenv("DB_URL");
-        String username = System.getenv("DB_USERNAME");
-        String password = System.getenv("DB_PASSWORD");
-        try (var connection = DriverManager.getConnection(url, username, password);
-                var sql = connection.createStatement()) {
-            try {
-                sql.execute("CREATE SCHEMA " + schema);
-                sql.execute("SET search_path TO " + schema);
-                verifyUpgrade(connection, url, username, password, schema);
-            } finally {
-                sql.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
-            }
+        try (var database = new TestDatabase(); var connection = database.schemaConnection()) {
+            verifyUpgrade(connection, database.schema());
         }
     }
 
-    private void verifyUpgrade(Connection connection, String url, String username,
-            String password, String schema) throws Exception {
+    private void verifyUpgrade(Connection connection, String schema) throws Exception {
         Flyway.configure().dataSource(new SingleConnectionDataSource(connection, true)).defaultSchema(schema)
                 .schemas(schema).target("1").load().migrate();
         try (var sql = connection.createStatement()) {

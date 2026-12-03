@@ -7,7 +7,7 @@ Allow the localhost user to revisit the ten newest saved practice dialogues duri
 ## Requirements
 
 ### Requirement: Expire old history on a schedule
-The system SHALL run cleanup at least hourly while running, deleting records whose UTC generation-completion time is at least seven elapsed 24-hour days before the cleanup time. Cleanup SHALL preserve newer records and the existing ten-record and shutdown policies.
+The system SHALL run cleanup at least hourly while running, deleting records whose UTC generation-completion time is at least seven elapsed 24-hour days before the cleanup time. Cleanup SHALL preserve newer records and the existing ten-record retention policy.
 
 #### Scenario: Cleanup at the age boundary
 - **WHEN** cleanup runs at a given instant
@@ -19,7 +19,7 @@ The system SHALL run cleanup at least hourly while running, deleting records who
 - **THEN** it leaves the affected history unchanged and a subsequent scheduled run retries cleanup
 
 ### Requirement: Explain remaining history lifetime
-The history page SHALL show a remaining-time notice for each listed dialogue based on its creation instant plus seven elapsed days. It SHALL state that shutdown or the ten-record limit can remove dialogues earlier. Remaining whole days SHALL round up; under one day SHALL read `Less than 1 day remaining`, and an elapsed deadline SHALL read `Due for deletion`.
+The history page SHALL show a remaining-time notice for each listed dialogue based on its creation instant plus seven elapsed days. It SHALL state that the ten-record limit can remove dialogues earlier. Remaining whole days SHALL round up; under one day SHALL read `Less than 1 day remaining`, and an elapsed deadline SHALL read `Due for deletion`.
 
 #### Scenario: Display remaining time
 - **WHEN** a listed record has more than one day remaining
@@ -32,19 +32,6 @@ The history page SHALL show a remaining-time notice for each listed dialogue bas
 #### Scenario: History page stays open
 - **WHEN** time passes while history is displayed
 - **THEN** the notices refresh at least once per minute without requiring a page reload
-
-### Requirement: Store complete dialogue records in memory
-The system SHALL store UUID, UTC generation-completion timestamp, topic, target phrase, normalized user scenario, and ordered speaker/text lines for each saved generation in in-memory H2. Dialogue records SHALL NOT be written to files; synthesized WAV audio and temporary assembly files SHALL be allowed only in the managed audio cache. History SHALL be discarded on application shutdown. History SHALL have no user partitioning or authentication requirement.
-
-#### Scenario: Save complete content
-- **WHEN** a valid dialogue is saved for a normalized scenario
-- **THEN** its record contains all specified fields and preserves every line and its position
-
-#### Scenario: Restart clears history
-- **GIVEN** saved records exist
-- **WHEN** the application shuts down and starts again
-- **THEN** history is empty and earlier record UUIDs are not found
-- **AND** no dialogue-record storage files were created and orphaned audio cache files are cleaned at startup
 
 ### Requirement: Retain the newest ten records atomically
 The system SHALL retain at most ten committed records. Each save SHALL atomically insert the record and remove records outside the newest ten. Ordering SHALL use creation time descending, followed by canonical UUID string descending for equal timestamps. Reads and retention SHALL use the same ordering. Concurrent saves SHALL preserve this limit and rollback SHALL preserve previous history.
@@ -107,7 +94,7 @@ The system SHALL expose `GET /api/dialogs/history` returning HTTP 200 with an ar
 - **AND** `Go back` opens history and `Home` opens the index page
 
 #### Scenario: Expired link
-- **WHEN** a record has been evicted or disappeared after shutdown
+- **WHEN** a record has been evicted, expired, or removed by an explicit database reset
 - **THEN** its page shows a record-not-found message and both navigation buttons
 
 #### Scenario: Pending or failed detail request
@@ -145,3 +132,16 @@ After valid detail content loads, `dialogue.html` SHALL show Play above dialogue
 - **WHEN** audio status or retrieval reports a missing record
 - **THEN** the page disables Play, stops polling, and explains that audio is unavailable
 - **AND** navigation and any already displayed dialogue text remain available
+
+### Requirement: Store complete dialogue records in PostgreSQL
+The system SHALL store UUID, UTC completion time, topic, target phrase, normalized scenario, and ordered speaker/text lines in PostgreSQL. History SHALL survive application and container restarts with retained storage, subject to retention rules. It SHALL remain unpartitioned with no history authentication requirement. WAV audio and temporary assembly files SHALL remain restricted to the managed audio cache.
+
+#### Scenario: Save complete content
+- **WHEN** a valid dialogue is saved for a normalized scenario
+- **THEN** its record contains all specified fields and preserves every line and its position
+
+#### Scenario: Restart preserves history
+- **GIVEN** saved records exist
+- **WHEN** the application shuts down and starts again
+- **THEN** retained history and its UUIDs remain retrievable
+- **AND** audio-cache startup cleanup continues under its existing rules independently of database persistence

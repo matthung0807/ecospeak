@@ -11,9 +11,16 @@ The owner confirmed all seven scenarios and final acceptance on 2026-12-03
 ## Requirements and durable database
 
 Use Java **21**, Docker, and the Maven wrapper. Java 21 was explicitly selected by
-the owner during implementation. Default `local` still uses temporary in-memory
-H2 with Google authentication disabled. Enabled authentication requires
-PostgreSQL and both Google credentials; startup rejects incomplete configuration.
+the owner during implementation. Both `local` and `local-auth` now use persistent
+PostgreSQL with the Compose defaults documented in [README](../README.md#local-postgresql).
+Google authentication remains disabled by default. Enabled authentication requires
+both Google credentials; startup rejects incomplete configuration.
+
+For new setups, prefer `docker compose up -d --wait postgres`, then select
+`local-auth` and enable authentication. Both profiles share Compose connection
+defaults. The commands below retain the earlier separate authentication database
+workflow for existing UAT installations; its explicit `DB_*` settings override
+Compose defaults without moving or resetting that database.
 
 Create a separate, initially empty local database. This command is for local
 use only; the password is a disposable example, not a Google secret:

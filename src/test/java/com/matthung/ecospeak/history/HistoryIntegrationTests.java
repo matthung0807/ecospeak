@@ -50,7 +50,6 @@ import com.matthung.ecospeak.dto.DialogueResponse;
 import com.matthung.ecospeak.service.DialogueService;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:history-tests;DB_CLOSE_DELAY=0;TRACE_LEVEL_FILE=0",
         "ecospeak.audio.directory=target/history-audio-tests"
 })
 class HistoryIntegrationTests {

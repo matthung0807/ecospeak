@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:auth-api;DB_CLOSE_DELAY=0")
+@SpringBootTest
 class AuthApiTests {
     @Autowired
     WebApplicationContext context;

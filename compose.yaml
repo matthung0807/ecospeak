@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ecospeak
+      POSTGRES_USER: ecospeak
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:-ecospeak-local-only}
+    ports:
+      - "127.0.0.1:${LOCAL_DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecospeak -d ecospeak"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  postgres-test:
+    image: postgres:17
+    profiles: [test]
+    environment:
+      POSTGRES_DB: ecospeak_test
+      POSTGRES_USER: ecospeak_test
+      POSTGRES_PASSWORD: ecospeak-test-only
+    ports:
+      - "127.0.0.1:${TEST_DB_PORT:-55432}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecospeak_test -d ecospeak_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:
