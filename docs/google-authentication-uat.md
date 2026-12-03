@@ -38,9 +38,12 @@ frontend UI/browser testing is performed for this change.
   were performed; visual feedback, keyboard access, and 320px layout remain
   unverified for this change.
 
-Reproduce backend verification with a running disposable Compose test service:
+Reproduce backend verification with the separate disposable Compose test service
+(explicit test-port override matched to TEST_DB_URL):
 
 ```sh
+export TEST_DB_PORT=55434
+docker compose --profile test up -d --wait postgres-test
 TEST_DB_URL=jdbc:postgresql://localhost:55434/ecospeak_test \
 TEST_DB_USERNAME=ecospeak_test TEST_DB_PASSWORD=ecospeak-test-only \
 ./mvnw package -Dskip.npm -Dskip.installnodenpm \
@@ -57,7 +60,8 @@ that all acceptance testing is complete. UAT-01 through UAT-07 are recorded as
 
 Owner: Product owner / requesting user in this conversation.
 Acceptance date: 2026-12-03 (Asia/Taipei).
-Local environment: Java 21, local-auth, localhost:8080, durable PostgreSQL
+Historical environment for the 2026-12-03 acceptance only (not current setup
+instructions): Java 21, local-auth, localhost:8080, durable PostgreSQL
 `ecospeak-local-auth` on localhost:55433, database `ecospeak`.
 Build / commit and browser version: not supplied by the owner.
 Evidence: owner messages “我本機測試成功” and “確認全部驗收完成” in this conversation.
@@ -69,18 +73,25 @@ status records this owner's acceptance report, not an additional agent-run test.
 
 ## Prerequisites
 
-1. Follow [setup](google-authentication.md) with Java 21, the durable local-auth
-   database, both credentials and the exact 8080 redirect URI.
+1. Follow [setup](google-authentication.md) with Java 21, the Compose `postgres`
+   service on localhost:5432 by default, the local-auth profile, both credentials,
+   and the exact 8080 redirect URI. Clear stale connection overrides as documented.
+   Keep the persistent postgres-data volume and current owner records intact.
 2. Configure **two distinct Google accounts** as test users if the app is Testing.
-   Use a new/empty UAT database for first-registration evidence; keep it separate
-   from automated test data. Do not record credentials or personal identifiers in Git.
-3. Build with `./mvnw clean package -DargLine=-Djava.io.tmpdir=/private/tmp`; launch
+   Use unregistered subjects when capacity is available for first-registration
+   evidence. If disposable boundary data is needed, use an isolated Compose project
+   with its own volume and an explicit LOCAL_DB_PORT matched by DB_URL; do not
+   reset owner data. Keep automated postgres-test data separate. Do not record
+   credentials or personal identifiers in Git.
+3. Configure the separate postgres-test service and TEST_DB_* variables from
+   [Automated checks](google-authentication.md#automated-checks) before building.
+   Build with `./mvnw clean package -DargLine=-Djava.io.tmpdir=/private/tmp`; launch
    `java -jar target/ecospeak-0.0.1-SNAPSHOT.jar` with the documented environment.
    Open `http://localhost:8080/index.html` and use that origin for all steps.
 4. Confirm real OpenAI generation and audio are configured. Existing history,
    audio, idempotency and daily/weekly allowance remain **shared**. Check allowance
    before UAT-07; wait for reset if exhausted. Login does not reset or add allowance.
-5. Open psql using `docker exec -it ecospeak-local-auth psql -U ecospeak -d ecospeak`.
+5. Open psql using `docker compose exec postgres psql -U ecospeak -d ecospeak`.
    Verify the database corresponds to DB_URL. Use these **read-only** queries
    before/after relevant actions and retain evidence privately:
 

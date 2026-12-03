@@ -16,57 +16,41 @@ PostgreSQL with the Compose defaults documented in [README](../README.md#local-p
 Google authentication remains disabled by default. Enabled authentication requires
 both Google credentials; startup rejects incomplete configuration.
 
-For new setups, prefer `docker compose up -d --wait postgres`, then select
-`local-auth` and enable authentication. Both profiles share Compose connection
-defaults. The commands below retain the earlier separate authentication database
-workflow for existing UAT installations; its explicit `DB_*` settings override
-Compose defaults without moving or resetting that database.
-
-Create a separate, initially empty local database. This command is for local
-use only; the password is a disposable example, not a Google secret:
+Use the Compose `postgres` service for both profiles:
 
 ```sh
-docker run -d --name ecospeak-local-auth \
-  -e POSTGRES_USER=ecospeak \
-  -e POSTGRES_PASSWORD=local-development-only \
-  -e POSTGRES_DB=ecospeak \
-  -p 127.0.0.1:55433:5432 \
-  -v ecospeak-local-auth-data:/var/lib/postgresql/data postgres:17
-export DB_URL=jdbc:postgresql://localhost:55433/ecospeak
-export DB_USERNAME=ecospeak
-export DB_PASSWORD=local-development-only
-export SPRING_PROFILES_ACTIVE=local-auth
-export ECOSPEAK_AUTH_ENABLED=true
+docker compose up -d --wait postgres
+docker compose exec postgres pg_isready -U ecospeak -d ecospeak
 ```
 
-The named volume survives container/application restart. Start an existing
-container with `docker start ecospeak-local-auth`, rather than repeating `run`.
-Use this database only for this app. Flyway applies additive migrations; it does
-not transfer existing H2 data or reset any existing PostgreSQL rows. History,
-quota reservations and replay records persist along with accounts. Existing
-retention still removes expired history; quota rules do not change on restart.
-Do not reset shared quota/history to make a UAT test pass.
+The default connection is `jdbc:postgresql://localhost:5432/ecospeak`, username
+`ecospeak`, password `ecospeak-local-only` (development only). The Compose health
+check waits for PostgreSQL readiness. Accounts, history, quota reservations and
+replay records persist in the named `postgres-data` volume across application
+restart, container restart, and container recreation. Existing history retention
+still applies. Flyway applies migrations without transferring records from a
+different database or resetting existing rows. Keep the volume and datasource;
+do not reset shared data to make a UAT test pass.
+
 `prod` can also enable authentication with its PostgreSQL configuration;
-production deployment is outside this change.
+production deployment is outside this local setup.
 
-## Daily local startup after initial setup
+## Daily local startup
 
-Start Docker Desktop, then start the existing database container (do not create
-another container each time):
+Start Docker Desktop, then run from the project root:
 
 ```sh
-docker start ecospeak-local-auth
-docker exec ecospeak-local-auth pg_isready -U ecospeak -d ecospeak
+docker compose up -d --wait postgres
+docker compose exec postgres pg_isready -U ecospeak -d ecospeak
 ```
 
-Wait for `accepting connections`. In the **same terminal that starts EcoSpeak**:
+In the **same terminal that starts EcoSpeak**, use the default connection and
+supply Google credentials:
 
 ```sh
+unset DB_URL DB_USERNAME DB_PASSWORD
 export SPRING_PROFILES_ACTIVE=local-auth
 export ECOSPEAK_AUTH_ENABLED=true
-export DB_URL=jdbc:postgresql://localhost:55433/ecospeak
-export DB_USERNAME=ecospeak
-export DB_PASSWORD=local-development-only
 export GOOGLE_CLIENT_ID='your-web-client-id'
 read -s GOOGLE_CLIENT_SECRET
 export GOOGLE_CLIENT_SECRET
@@ -74,11 +58,39 @@ export GOOGLE_CLIENT_SECRET
 ```
 
 After `read`, paste the Google Client Secret and press Enter; the terminal does
-not display it. DB_PASSWORD is the database password chosen when creating the
-container, not the Google Client Secret. Retain/set OPENAI_API_KEY in the same
-launching environment for real generation/audio.
+not display it. Retain/set OPENAI_API_KEY in the same launching environment for
+real generation/audio. Building or packaging with tests first requires the
+separate test database described under [Automated checks](#automated-checks).
 
-Open **http://localhost:8080/index.html** (including the final `l`). The backend
+### Connection overrides
+
+`DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` override the application defaults.
+Docker Compose does not update the application's environment. Clear stale
+exports with the `unset` command above when using the standard setup. In an IDE,
+remove stale values from its Run Configuration → Environment variables as well.
+Check explicit `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and
+`SPRING_DATASOURCE_PASSWORD` variables, JVM `-Dspring.datasource.*` properties,
+and `--spring.datasource.*` launch arguments if the app still uses another
+connection. Restart EcoSpeak after changing its launch environment.
+
+For an intentional port override, set both the Compose host port and app URL:
+
+```sh
+export LOCAL_DB_PORT=55435
+docker compose up -d --wait postgres
+export DB_URL=jdbc:postgresql://localhost:55435/ecospeak
+```
+
+Keep the same LOCAL_DB_PORT for subsequent Compose commands. For a custom initial
+database password, set LOCAL_DB_PASSWORD before starting Compose and set the
+application's DB_PASSWORD to the same value. PostgreSQL initializes passwords
+only on an empty volume; changing LOCAL_DB_PASSWORD does not update an existing
+database's password. DB_PASSWORD is the database password, not the Google Client
+Secret. Changing DB_URL selects a database; it does not transfer existing accounts
+or other records. Removing obsolete setup instructions does not remove any
+existing container or volume.
+
+Open **http://localhost:8080/index.html**. The backend
 serves the built frontend; `npm run dev` is only needed for Vite frontend
 development. If frontend assets are absent, first build using the Java 21
 package command below. Check `http://localhost:8080/api/auth/me`: it must return
@@ -91,7 +103,7 @@ credentials in tracked configuration files.
 
 Stopping/restarting EcoSpeak ends its in-memory login sessions, so sign in again.
 Accounts retain the same internal ID in the same database. Container restart
-also retains data in `ecospeak-local-auth-data`; keep that volume and datasource.
+also retains data in `postgres-data`; keep that volume and datasource.
 
 ## Google client and consent setup
 
@@ -197,10 +209,11 @@ and [session CSRF protection](https://docs.spring.io/spring-security/reference/s
 
 ## Read-only identity verification
 
-Connect to the **same database** specified by DB_URL above:
+Connect to the **same database** used by EcoSpeak (the Compose default unless
+you deliberately set DB_URL):
 
 ```sh
-docker exec -it ecospeak-local-auth psql -U ecospeak -d ecospeak
+docker compose exec postgres psql -U ecospeak -d ecospeak
 ```
 
 For an external database, use psql's PostgreSQL URL equivalent of DB_URL
@@ -226,10 +239,15 @@ redact private evidence before sharing.
 
 ## Troubleshooting
 
-- Connection to localhost:55433 refused: start Docker Desktop and run
-  `docker start ecospeak-local-auth`; check `pg_isready`. The automated test
-  container on 55432 is a different database. Create the durable container above
-  only if it does not yet exist.
+- Connection refused: run `docker compose up -d --wait postgres`, inspect
+  `docker compose ps`, and check `docker compose exec postgres pg_isready -U ecospeak -d ecospeak`.
+  The default host port is 5432. If the error names another port, check the
+  launching terminal/IDE's DB_URL and explicit Spring datasource overrides;
+  clear stale values or match the intentional Compose port override, then restart
+  EcoSpeak. The postgres-test service is a separate disposable database.
+- Password authentication failed: verify DB_USERNAME/DB_PASSWORD and explicit
+  Spring overrides against the credentials used when postgres-data was first
+  initialized. Changing Compose environment values does not reset that password.
 - Sign-in unavailable: check `/api/auth/me`. If `enabled:false`, restart from the
   terminal/IDE configuration containing the auth environment variables. Default
   authentication is disabled. Use `local-auth`, set
@@ -253,17 +271,27 @@ redact private evidence before sharing.
 
 ## Automated checks
 
+Start the separate disposable Compose test service before any Maven command
+that runs database-backed tests. This example explicitly overrides the default
+test port 55432 with 55434 and matches TEST_DB_URL:
+
 ```sh
+export TEST_DB_PORT=55434
+docker compose --profile test up -d --wait postgres-test
+export TEST_DB_URL=jdbc:postgresql://localhost:55434/ecospeak_test
+export TEST_DB_USERNAME=ecospeak_test
+export TEST_DB_PASSWORD=ecospeak-test-only
 ./mvnw clean package -DargLine=-Djava.io.tmpdir=/private/tmp
-# Only run destructive regression tests against an explicitly disposable DB:
-DB_URL=jdbc:postgresql://localhost:55432/ecospeak \
-DB_USERNAME=ecospeak DB_PASSWORD=ecospeak-test-only RUN_POSTGRES_TESTS=true \
+# Optional rerun using the same disposable test configuration:
 ./mvnw test -DargLine=-Djava.io.tmpdir=/private/tmp
 ```
 
-The test database container used during implementation is `ecospeak-auth-test`
-on 55432, separate from the owner UAT database on 55433. Existing PostgreSQL
-regression tests may delete history/quota rows. Never point them at owner data.
+The service uses disposable tmpfs storage and never mounts postgres-data. Tests
+allocate isolated schemas in ecospeak_test and reject database names without the
+`_test` suffix. TEST_DB_* settings are separate from application DB_* settings;
+never point tests at owner/development/production data. Keep TEST_DB_PORT for
+later Compose commands; if choosing another port, match TEST_DB_URL to it.
+
 Mocked-provider/browser tests supplement real Google UAT; they do not constitute
 owner acceptance. Disable authentication for rollback and retain the additive
 account table; do not rewrite Flyway history or drop accounts.

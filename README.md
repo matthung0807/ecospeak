@@ -14,6 +14,10 @@ The default `local` and optional `local-auth` profiles use
 `jdbc:postgresql://localhost:5432/ecospeak`, user `ecospeak`, password
 `ecospeak-local-only`. These credentials are for development only. Override the
 application connection with `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+To use the defaults, run `unset DB_URL DB_USERNAME DB_PASSWORD` in the terminal
+that starts EcoSpeak; remove stale IDE or explicit Spring datasource overrides
+as well, then restart the app. Compose does not update the app's environment.
+Changing the URL selects a database; it does not move existing records.
 For a port conflict, use `LOCAL_DB_PORT=55435 docker compose up -d --wait postgres`
 and `DB_URL=jdbc:postgresql://localhost:55435/ecospeak` when starting the app.
 Keep the same port override for later Compose commands. `LOCAL_DB_PASSWORD`
@@ -39,8 +43,11 @@ docker compose up -d --wait postgres
 The `test` profile has a separate `postgres-test` database in disposable tmpfs;
 it never mounts the development volume. Start it with
 `docker compose --profile test up -d --wait postgres-test`. Its default loopback
-port is 55432; use `TEST_DB_PORT=55434` if occupied. Configure test processes with
-`TEST_DB_URL=jdbc:postgresql://localhost:55434/ecospeak_test`,
+port is 55432; for that default use
+`TEST_DB_URL=jdbc:postgresql://localhost:55432/ecospeak_test`. For port 55434,
+start with `TEST_DB_PORT=55434 docker compose --profile test up -d --wait postgres-test`
+and use `TEST_DB_URL=jdbc:postgresql://localhost:55434/ecospeak_test`.
+Configure test processes with
 `TEST_DB_USERNAME=ecospeak_test`, and `TEST_DB_PASSWORD=ecospeak-test-only`
 (adjust the URL to the chosen port). Recreating the test container discards its
 data without changing development data.
