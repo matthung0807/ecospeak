@@ -68,7 +68,48 @@ class OidcFlowTests {
 
     @BeforeEach
     void setup() {
+        users.deleteAll();
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void capacityRejectsNewSubjectButAllowsReturningUser() throws Exception {
+        try (var provider = new Provider("valid")) {
+            configure(provider);
+            for (int i = 0; i < 10; i++) {
+                accounts.register("capacity-" + i, "seed@example.test", null, null);
+            }
+            var rejected = initiate();
+            provider.nonce = rejected.parameters().get("nonce");
+            mvc.perform(get("/login/oauth2/code/google").session(rejected.session())
+                            .param("state", rejected.parameters().get("state")).param("code", "valid"))
+                    .andExpect(redirectedUrl("/index.html?authError=registration_full"));
+            assertTrue(rejected.session().isInvalid());
+            assertEquals(10, users.count());
+            assertTrue(users.findByGoogleSubject(provider.subject).isEmpty());
+            mvc.perform(get("/api/auth/me")).andExpect(jsonPath("$.authenticated").value(false));
+
+            mvc.perform(get("/api/dialogs/history")).andExpect(status().isOk());
+            mvc.perform(get("/api/dialogs/quota")).andExpect(status().isOk());
+            mvc.perform(post("/api/dialogs/generate").contentType("application/json").content("{}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(post("/api/dialogs/history/invalid/audio"))
+                    .andExpect(status().isBadRequest());
+
+            // Reuse the same provider identity as an already registered account.
+            var existing = users.findByGoogleSubject("capacity-0").orElseThrow();
+            existing.setGoogleSubject(provider.subject);
+            users.saveAndFlush(existing);
+            var returning = initiate();
+            provider.nonce = returning.parameters().get("nonce");
+            mvc.perform(get("/login/oauth2/code/google").session(returning.session())
+                            .param("state", returning.parameters().get("state")).param("code", "valid"))
+                    .andExpect(redirectedUrl("/index.html"));
+            mvc.perform(get("/api/auth/me").session(returning.session()))
+                    .andExpect(jsonPath("$.authenticated").value(true))
+                    .andExpect(jsonPath("$.user.id").value(existing.getId()));
+            assertEquals(10, users.count());
+        }
     }
 
     @Test

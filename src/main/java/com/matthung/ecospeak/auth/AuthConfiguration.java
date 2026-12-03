@@ -77,6 +77,9 @@ public class AuthConfiguration {
                             try {
                                 accounts.register(user.getSubject(), user.getEmail(),
                                         user.getFullName(), user.getPicture());
+                            } catch (RegistrationFullException failure) {
+                                throw new OAuth2AuthenticationException(
+                                        new OAuth2Error("registration_full"), "Registration is full");
                             } catch (RuntimeException failure) {
                                 throw new OAuth2AuthenticationException(
                                         new OAuth2Error("account_unavailable"), "Account registration failed");
@@ -87,7 +90,10 @@ public class AuthConfiguration {
                         .failureHandler((request, response, failure) -> {
                             new SecurityContextLogoutHandler().logout(request, response,
                                     SecurityContextHolder.getContext().getAuthentication());
-                            response.sendRedirect("/index.html?authError=sign_in_failed");
+                            String error = failure instanceof OAuth2AuthenticationException oauth
+                                    && "registration_full".equals(oauth.getError().getErrorCode())
+                                    ? "registration_full" : "sign_in_failed";
+                            response.sendRedirect("/index.html?authError=" + error);
                         }));
             }
             return http.build();

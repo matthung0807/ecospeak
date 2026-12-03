@@ -7,6 +7,7 @@ const signingOut = ref(false);
 const error = ref('');
 const pictureFailed = ref(false);
 const signInFailed = ref(new URLSearchParams(location.search).has('authError'));
+const registrationFull = new URLSearchParams(location.search).get('authError') === 'registration_full';
 const picture = computed(() => {
     const url = account.value?.user?.pictureUrl;
     if (!url || pictureFailed.value) return null;
@@ -74,7 +75,9 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="account" aria-label="Account" :aria-busy="loading || signingOut">
-        <p v-if="signInFailed" class="error" role="alert">Google sign-in did not complete. Please try again.</p>
+        <p v-if="signInFailed" class="error" role="alert">{{ registrationFull
+            ? 'Registration is full. EcoSpeak supports a maximum of 10 registered users. Existing users can still sign in.'
+            : 'Google sign-in did not complete. Please try again.' }}</p>
         <p v-if="loading && !account" role="status">Loading account…</p>
         <template v-if="account">
             <p v-if="!account.enabled" class="account-note">Google sign-in is unavailable.</p>

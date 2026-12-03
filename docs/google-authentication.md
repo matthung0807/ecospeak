@@ -152,6 +152,26 @@ when checking origin behavior. Use packaged backend startup for canonical UAT.
 
 ## Session and API semantics
 
+### Registration capacity
+
+EcoSpeak admits at most **10 registered accounts** per application database.
+`AccountService.MAX_REGISTERED_USERS` is hard-coded to `10`; changing it requires
+a source change and rebuild. All existing rows count, including owner/test accounts
+in that database. Returning Google subjects can sign in at capacity. An existing
+database above 10 retains every account and blocks only new registrations.
+
+New subjects rejected at capacity receive no account or authenticated EcoSpeak
+session. The callback returns `/index.html?authError=registration_full`, with the
+message: “Registration is full. EcoSpeak supports a maximum of 10 registered users.
+Existing users can still sign in.” Anonymous learning features remain available.
+
+Admission uses a shared PostgreSQL transaction advisory lock (key
+`0x45434F41434354`) around subject lookup, count, and insert. Every application
+account-creation path must use AccountService; direct administrative inserts do
+not participate. The count persists across restart. No schema migration or
+owner-data reset is needed. Deploy all instances together; older versions do not
+participate in locking. Rolling back restores unrestricted new registration.
+
 Sessions are held in server memory, rotate their ID at login, expire after
 30 minutes of inactivity, and do not survive application restart. Accounts do
 survive restart: sign in again to recover the same internal ID. Cookies are

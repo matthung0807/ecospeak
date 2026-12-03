@@ -1,5 +1,55 @@
 # Google authentication owner UAT
 
+## Registration capacity follow-up — acceptance pending
+
+The historical acceptance below covers the original Google sign-in feature.
+The new hard-coded 10-account registration cap has separate acceptance pending.
+Use a disposable authentication database for boundary setup; never delete or
+reset owner accounts to construct these cases.
+
+- [ ] With 9 accounts, complete a new Google sign-in: count becomes 10 and login succeeds.
+- [ ] With 10 accounts, try a new Google subject: count stays 10, no authenticated
+  EcoSpeak session is created, and the callback indicates registration_full.
+- [ ] At capacity, sign in with an existing account: same ID, refreshed profile
+  and last-login time, and unchanged count.
+- [ ] Restart using the same disposable database: new registration remains blocked
+  and existing-account login still succeeds.
+- [ ] Confirm anonymous dialogue generation, history, and audio remain available
+  after capacity rejection.
+
+Owner confirmation/date: **PENDING**. Backend automated tests do not constitute
+real Google UAT or owner acceptance. Per the owner's current instruction, no
+frontend UI/browser testing is performed for this change.
+
+### Automated implementation evidence — 2026-12-04
+
+- Focused AccountServiceTests, OidcFlowTests (local mock OIDC provider), and
+  PostgresqlAccountTests: 17 tests passed. Covered the tenth/eleventh boundary,
+  returning/legacy accounts, same-subject concurrency, independent application
+  instances competing for the final slot, failed-insert rollback, and restart.
+- Full backend regression and Maven package: 133 tests, zero failures/errors,
+  2 opt-in tests skipped; executable JAR built successfully. The updated mock
+  OIDC capacity test also verifies anonymous history/quota access and that
+  generation/audio requests reach normal validation rather than authentication
+  rejection. External AI and real Google services were not used.
+- Database tests used isolated, disposable schemas in `ecospeak_test` on port
+  55434. Owner database records were not reset or changed.
+- Vue production compilation succeeded. No UI/browser tests or screenshots
+  were performed; visual feedback, keyboard access, and 320px layout remain
+  unverified for this change.
+
+Reproduce backend verification with a running disposable Compose test service:
+
+```sh
+TEST_DB_URL=jdbc:postgresql://localhost:55434/ecospeak_test \
+TEST_DB_USERNAME=ecospeak_test TEST_DB_PASSWORD=ecospeak-test-only \
+./mvnw package -Dskip.npm -Dskip.installnodenpm \
+  -DargLine=-Djava.io.tmpdir=/private/tmp
+```
+
+This command reuses existing compiled frontend assets; build those separately
+when needed for packaging. It does not run frontend UI tests.
+
 **Final acceptance: ACCEPTED — 2026-12-03 (Asia/Taipei).**
 The product owner reported successful local testing and explicitly confirmed
 that all acceptance testing is complete. UAT-01 through UAT-07 are recorded as
